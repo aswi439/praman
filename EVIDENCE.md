@@ -1,84 +1,144 @@
 # DYNAMISM (PRAMAN) — Implementation & Verification Evidence
 
-This document records **only directly observed engineering evidence** (file implementations, automated tests, production builds, live browser runs, and repository verification) for the DYNAMISM workspace pushed to `https://github.com/aswi439/praman.git`.
+This document records **only directly observed engineering evidence** (commits, migrations, automated test suites, coverage, benchmarks, builds, and browser runs) for **Team AT-TI (HWA26-WBSY) — DYNAMISM / PRAMAN** on `https://github.com/aswi439/praman.git` (`main`).
 
 ---
 
 ## 1. Repository Packaging & Size Compliance Evidence
 
 - **Target Remote:** `https://github.com/aswi439/praman.git` (`main` branch)
-- **Verified Commit (prior to doc update):** `43ab590da4181b3899324f69dc2e1cf2a321a2c9` (`105 files changed, 23515 insertions(+), 2017 deletions(-)`)
-- **Packed Git Object Store:** `1272` objects, **`7.34 MiB`** pack size (`size-pack: 7.34 MiB`)
-- **Clean Shallow Clone Verification (`git clone --depth 1 -b main`):** **`19.67 MB`** total working tree size on disk — strictly under GitHub's 2 GB repository limit and 100 MB per-file limit
-- **Largest Git Blob in Repository History:** `dashboard-final.png` (`1,516,556` bytes / ~`1.45 MB`)
-- **Exclusion Hygiene (`.gitignore`):** Local runtime directories stay untouched on host disk (`models/` with `326` files / `7.665 GB`, `.venv/` `4.942 GB`, `.venv-paddle/` `1.034 GB`, `apps/web/node_modules/` + `.next/`, `data/`, `.run/`, `.env`), and `.git/config` was verified clean of stored credentials (`PAT stored in .git/config: False`)
-- **Reproducibility Artifacts Included in Git:**
-  - [`scripts/rebuild_full.ps1`](scripts/rebuild_full.ps1) (one-command full setup, Python/Node dependencies, Hugging Face model downloads, Ollama model pulls)
-  - [`scripts/setup.ps1`](scripts/setup.ps1), [`scripts/setup.sh`](scripts/setup.sh), [`scripts/start-prod.ps1`](scripts/start-prod.ps1), [`scripts/dev.ps1`](scripts/dev.ps1)
-  - [`scripts/fetch_asr_model.py`](scripts/fetch_asr_model.py), [`scripts/fetch_diarization_models.py`](scripts/fetch_diarization_models.py), [`scripts/fetch_vision_model.py`](scripts/fetch_vision_model.py)
-  - [`docs/REBUILD_LOCAL_ENV.md`](docs/REBUILD_LOCAL_ENV.md)
+- **Commit History (latest code push prior to this doc update):**
+  - `43ab590`: main codebase (`1272` objects, `7.34 MiB` pack, `19.67 MB` shallow clone)
+  - `ad539f8`: initial `README.md` and `EVIDENCE.md`
+  - `cd084e7`: added `git-history/praman.bundle` and `scripts/restore-git.ps1`
+  - **`eb9dcbd`** (`eb9dcbd620371cf5a8eff82650d25386bf053fc9`): **Phase-2 upgrade** (`71 files changed, 6934 insertions(+), 185 deletions(-)`), verified live via `git ls-remote` matching local `HEAD`
+- **Critical `.gitignore` Fix in `eb9dcbd`:** Anchored `data/` → `/data/` and added `apps/api/data/` so the frontend i18n dictionary files (`apps/web/components/i18n/data/dict_1.json`..`dict_4.json`) are properly tracked in Git and fresh clones build cleanly.
+- **Exclusion Hygiene:** Runtime directories (`.venv/` `4.942 GB`, `.venv-paddle/` `1.034 GB`, `models/` `7.665 GB`, `apps/web/node_modules/`, `.next/`, `/data/`, `apps/api/data/`, `.env`, `*.db`) remain excluded from Git. No credentials or PATs are stored in `.git/config` or tracked files.
 
 ---
 
-## 2. Implemented Features & Code Locations
+## 2. Implemented Features & Exact Code Locations
 
+### Core & Earlier Verified Capabilities
 | Capability | Primary Implementation Files | Verified Status |
 |---|---|---|
 | **Redesigned Dashboard, Kinetic Sidebar & Glass Folder Cards** | `apps/web/components/home/home-dashboard.tsx`, `apps/web/components/ui/sterling-gate-kinetic-navigation.tsx`, `apps/web/components/ui/glass-folder-cards.tsx`, `apps/web/components/ui/uproar-marketing-hero.tsx`, `apps/web/components/app-shell.tsx` | **Implemented & Browser-Verified** |
-| **NotebookLM-Style Source Upload Studio** | `apps/web/components/create/notebook-source-studio.tsx` (File dropzone cloud animation, Website URL tab, Copied Text tab, docked source list) | **Implemented & Tested** |
-| **Outputs Studio (Step 2) & Queue** | `apps/web/components/create/notebook-output-studio.tsx`, `apps/web/components/create/create-workflow.tsx` | **Implemented, Unit-Tested & Browser-Verified** |
-| **5 Executive Summary Visual Templates + Bilingual `hi`/`te` Summaries** | `apps/api/dynamism/services/deliverables/summaries.py` (`kpi_pillars`, `executive_grid`, `editorial_cards`, `modern_accent`, `datasheet_spread`, Chromium/Edge PDF rendering with `Nirmala UI`), `renderers.py`, `content.py`, `service.py` | **Implemented, Pytest-Verified & Live PDF Verified** |
+| **NotebookLM-Style Source Upload Studio** | `apps/web/components/create/notebook-source-studio.tsx` (File dropzone cloud animation, Website URL tab, Copied Text tab, docked source list) | **Implemented & Vitest-Verified** |
+| **Outputs Studio (Step 2) & Queue** | `apps/web/components/create/notebook-output-studio.tsx`, `apps/web/components/create/create-workflow.tsx` | **Implemented, Vitest-Verified & Browser-Verified** |
+| **5 Executive Summary Templates + `hi`/`te` Summaries** | `apps/api/dynamism/services/deliverables/summaries.py` (`kpi_pillars`, `executive_grid`, `editorial_cards`, `modern_accent`, `datasheet_spread`), `renderers.py`, `content.py`, `service.py` | **Implemented, Pytest-Verified & Live PDF Verified** |
 | **Structured Infographic Layouts (PNG + SVG)** | `apps/api/dynamism/services/deliverables/infographics.py` (`tree_workflow`, `ribbon_timeline`, `winding_timeline`, `radial_ring`, `zigzag_loops`, `gear_cycle`, `comparison_chart`) | **Implemented & Pytest-Verified** |
-| **Email & Post (`Insta` Working / `Facebook` & `X` Soon, English-Only)** | `apps/api/dynamism/services/deliverables/summaries.py` (`_render_email_letter`, `is_email_letter`), `infographics.py` (`_render_instagram_post_pil`, `_render_instagram_post_svg`), `notebook-output-studio.tsx`, `service.py` | **Implemented, Pytest-Verified & Live Browser Verified** |
-| **Trilingual Website UI (`EN | हिं | తె`)** | `apps/web/components/i18n/language-provider.tsx`, `apps/web/components/i18n/translator.ts`, `apps/web/components/i18n/data/dict_1.json`..`dict_4.json`, `apps/web/app/layout.tsx`, `apps/web/app/globals.css` | **Implemented, Vitest-Verified & Browser-Verified** |
+| **Email & Post (`Insta` Working / `Facebook` & `X` Soon, English-Only)** | `apps/api/dynamism/services/deliverables/summaries.py` (`_render_email_letter`), `infographics.py` (`_render_instagram_post_pil`, `_render_instagram_post_svg`), `notebook-output-studio.tsx` | **Implemented, Pytest-Verified & Live Browser Verified** |
 | **Ask DYNAMISM Companion** | `apps/web/components/assistant/ask-dynamism.tsx`, `apps/web/components/ui/shader-svg.tsx`, `apps/web/components/ui/gradient-ascii.tsx`, `apps/web/components/ui/gradient-ascii.css` | **Implemented & Vitest-Verified** |
-| **Role-Based Access (Admin & Supervisor Portals)** | `apps/api/dynamism/api/v1/auth.py`, `apps/api/dynamism/api/v1/supervisors.py`, `apps/api/dynamism/services/auth/service.py`, `database/migrations/versions/f1a2b3c4d5e6_phase_12_rbac_supervisors.py`, `apps/web/app/supervisor/page.tsx`, `apps/web/app/supervisor-portal/page.tsx` | **Implemented & Vitest-Verified** |
 | **Simultaneous Multi-Output Workspace & Batch Security Ack/Export** | `apps/web/components/workspace/multi-output-panel.tsx`, `apps/web/components/workspace/transformation-workspace.tsx`, `apps/api/dynamism/services/deliverables/service.py` | **Implemented & Vitest-Verified** |
+
+### Phase-2 Upgrade (`eb9dcbd`) Capabilities
+| Step | Capability | Primary Implementation Files | Verified Status |
+|---|---|---|---|
+| **Step 1** | **50-Page PDF Caps, Audio/Video Upload & Edit Isolation** | `apps/api/dynamism/config.py` (`max_ocr_pdf_pages: 50`), `apps/api/dynamism/services/understanding/figures.py` (`max_pages: 50`, `max_images: 40`), `apps/api/dynamism/services/understanding/document.py` (section caps `60`), `agents/content.deliverable_generation.yaml` (`max_evidence_items: 64`, `max_context_chars: 16000`), `benchmarks/run_phase2_perf.py`, `tests/integration/test_phase2_step1.py` | **Pytest-Verified & Benchmarked** |
+| **Step 2** | **Reviewer "Mark False Flag" Workflow (DB-Persisted)** | `database/migrations/versions/g1b2c3d4e5f7_phase_2_claim_overrides_and_style_guides.py` (`claim_flag_override`), `apps/api/dynamism/db/auth_models.py`, `apps/api/dynamism/api/v1/evidence.py`, `apps/api/dynamism/services/ces/service.py`, `apps/api/dynamism/api/v1/review.py` (`POST /api/v1/reviews/{version_id}/claims/false-flag`), `apps/api/dynamism/services/review/service.py`, `apps/web/lib/review-types.ts`, `apps/web/lib/api.ts`, `apps/web/components/review/review-workspace.tsx` | **Pytest-Verified (`test_phase2_rubric.py`)** |
+| **Step 3** | **10-Document Faithfulness Evaluation** | `benchmarks/workloads/faithfulness/doc_01_policy.txt`..`doc_10_advisory.txt`, `benchmarks/run_faithfulness.py`, `benchmarks/results/faithfulness_10doc.json`, `docs/FAITHFULNESS_EVALUATION_REPORT.md` | **Measured & Reported** |
+| **Step 4** | **Per-Organization Style Guides (≥ 2 Built-In + Admin CRUD)** | `org_style_guide` table in migration `g1b2c3d4e5f7` (`stg_formal_exec` `"Formal Executive"`, `stg_concise_public` `"Concise Public Comms"`), `apps/api/dynamism/services/style_guides/service.py`, `apps/api/dynamism/api/v1/style_guides.py`, `apps/api/dynamism/api/v1/deliverables.py`, `apps/api/dynamism/services/deliverables/service.py`, `apps/api/dynamism/services/deliverables/content.py`, `apps/web/components/create/notebook-output-studio.tsx`, `apps/web/components/create/create-workflow.tsx`, `apps/web/components/review/review-workspace.tsx` | **Pytest-Verified (`test_phase2_rubric.py`) & Built** |
+| **Step 5** | **RBAC (`admin`, `author`, `reviewer`, `supervisor`), `403`, `DYNAMISM_REQUIRE_AUTH`, `429` Rate Limit & Audit Log** | `apps/api/dynamism/services/security/policy.py` (removed `Action.AUDIT_READ` from `Role.SUPERVISOR`), `apps/api/dynamism/services/security/rate_limit.py`, `apps/api/dynamism/main.py`, `apps/api/dynamism/config.py`, `apps/api/dynamism/api/deps.py`, `apps/api/dynamism/services/auth/service.py` (PBKDF2 `120_000` iters + `auth.login`/`logout`/`supervisor.*` events), `apps/api/dynamism/api/v1/security.py`, `.env.example`, `scripts/start-prod.ps1`, `scripts/start-prod.sh`, `apps/web/app/login/page.tsx`, `apps/web/components/auth/auth-provider.tsx`, `apps/web/components/workspace-nav.tsx`, `apps/web/components/control/control-pages.tsx` | **Pytest-Verified & Vitest-Verified** |
+| **Step 6** | **Telugu Fix, Voice/Buzzer Alerts, 5-Step Onboarding Tour & Responsive Topbar** | `apps/web/components/i18n/translator.ts` (`"తె"`), `apps/web/components/i18n/data/dict_4.json` (`634` entries, now tracked in Git), `apps/web/components/toast.tsx`, `apps/web/components/onboarding/onboarding-tour.tsx`, `apps/web/components/help-actions.tsx`, `apps/web/app/help/page.tsx`, `apps/web/components/app-shell.tsx` | **Vitest-Verified & Built** |
+| **Step 7** | **Coverage Gate (`≥ 60%`) & End-to-End Rubric Test** | `scripts/test.ps1`, `scripts/test.sh` (`--cov=dynamism --cov-report=term-missing --cov-fail-under=60 -q`), `tests/integration/test_phase2_rubric.py` | **Measured (`83%` backend coverage) & Passed** |
 
 ---
 
-## 3. Automated Test & Build Results (Observed After Final Code Edits)
+## 3. Database Migration Evidence
 
-### A. Backend Pytest Suite (`39 passed in 63.16s`)
+- **Command:** `alembic -c database/alembic.ini heads` and `alembic -c database/alembic.ini upgrade head` on a **brand-new empty SQLite database**.
+- **Result:** Exit code **`0`**, single migration head: **`g1b2c3d4e5f7 (head)`** (`f1a2b3c4d5e6 -> g1b2c3d4e5f7`), creating `claim_flag_override` and `org_style_guide` and seeding `stg_formal_exec` and `stg_concise_public`.
 
-Executed via `c:\My Stuff Copy 11\dynamism\.venv\Scripts\python.exe -m pytest` on:
-1. `tests/integration/test_summary_styles.py` — **3 passed**:
-   - `test_all_five_summary_layouts_render_html_and_pdf_cleanly`
-   - `test_summary_supports_hindi_and_telugu_pdf_validation_and_delivery`
-   - `test_email_letter_and_instagram_post_templates_render_cleanly`
-2. `tests/unit/test_deliverables_registry.py` — **12 passed**:
-   - Confirms `170` total catalogue definitions (`160` active/selectable, `10` blocked), zero YAML load errors, strict schema/evidence/language/table validation
-3. `tests/integration/test_deliverable_renderers.py` — **9 passed**:
-   - Confirms every active definition renders and validates across declared formats (`pdf`, `docx`, `xlsx`, `pptx`, `md`, `html`, `json`, `yaml`, `xml`, `csv`, `png`, `svg`), including PDF text extraction and HTML XSS escaping
-4. `tests/integration/test_transformations.py` — **13 passed**:
-   - End-to-end transformation workflow, 4-deliverable approval, altered-number rejection & sibling isolation, gap repair, prompt-injection defence, cross-project access isolation, assistant transformation route *(Note: an earlier run concurrent with `npm run build` hit 1 failure in `test_single_deliverable_transformation_end_to_end`; both the isolated pair run and full 39-test sequential re-run passed `39/39`.)*
-5. `tests/integration/test_infographic_styles.py` — **2 passed**:
-   - Layered tree node/edge assignment and PNG/SVG rendering across all infographic layouts
+---
 
-### B. Frontend Typecheck, Vitest & Production Next.js Build
+## 4. Automated Test & Coverage Results (Directly Observed)
 
-Executed in `apps/web`:
-- **`npm run typecheck`** (`tsc --noEmit`): exited **`0`** (zero TypeScript errors)
-- **`npm run test`** (`vitest run`): **`10` test files passed, `39` tests passed** in `9.20s`:
+### A. Phase-2 Targeted Integration Tests (`4 passed in 20.79s`)
+Executed with `PYTHONPATH="apps\api;.;tests"`:
+- `tests/integration/test_phase2_rubric.py::test_phase2_rubric_rbac_false_flag_style_guides_audit_and_export` — **PASSED**
+  - Confirms `>= 2` built-in org style guides exist and selected guide persists on generated version metadata (`Concise Public Comms`).
+  - Confirms `author` receives HTTP **`403`** on approve, mark false flag, audit events (`GET /api/v1/security/events`), and style-guide creation.
+  - Confirms `reviewer` marks a claim `false_flag` with note, override persists across workspace reload, CES `verification_status` stays intact while `human_review_status` becomes `"false_flag"`, `reviewer` receives HTTP **`403`** on supervisor CRUD and style-guide writes, and `reviewer` approves the version.
+  - Confirms `admin` reads audit events with `user`, `role`, `action`, and `timestamp` (`auth.login*`, `review.claim_false_flag`), creates and patches a custom style guide, and exports the approved version (`EXPORT_READY`).
+- `tests/integration/test_phase2_rubric.py::test_rate_limiting_429_and_require_auth_401` — **PASSED**
+  - Confirms `DYNAMISM_REQUIRE_AUTH=true` returns HTTP **`401`** to anonymous requests.
+  - Confirms sliding-window rate limiter returns HTTP **`429`** with `Retry-After` and `"code": "RATE_LIMITED"` while `GET /api/v1/health` remains **`200`**.
+- `tests/integration/test_phase2_step1.py::test_pdf_page_caps_are_raised_to_50` — **PASSED**
+- `tests/integration/test_phase2_step1.py::test_50_page_pdf_audio_video_and_single_output_edit_isolation` — **PASSED** (Page 50 text present in CES; `.wav` and `.mp4` uploaded; editing 1 of 5 outputs leaves the other 4 unchanged). *(Harmless stderr notice `[mov,mp4,...] moov atom not found` from minimal synthetic `.mp4` header.)*
+
+### B. Full Non-E2E Backend Suite & Coverage (`83%` TOTAL)
+Command: `pytest tests/unit tests/security tests/integration --cov=dynamism --cov-report=term-missing -q --ignore=tests/e2e`
+- **Total coverage:** **`83%`** (`22,751` statements, `3,967` missed — exceeds the **`60%`** gate).
+- **Results in that run:** **`421 passed`**, `3 failed`, `5 errors` (`999.90s`):
+  - **Fixed & re-verified:** `tests/integration/test_workflow_reliability.py` hit the new default `120`/60s rate limit during tight polling (`429 RATE_LIMITED`); updated default test fixture `tests/conftest.py` to `rate_limit_requests=1000` (production default stays `120`, strict `429` test uses `3`) and re-ran `test_workflow_reliability.py` → **`2 passed in 17.90s`**.
+  - **Honest environment-specific items left unmasked (not caused by Phase-2 code):**
+    - `tests/integration/test_api_router.py` (`5` setup errors): host HTTP proxy returned `Direct IP access is not allowed` for `http://127.0.0.1:<port>/health`.
+    - `tests/security/test_router_security.py` (`1` failure): test scanned `.venv-paddle/` (only `.venv` was excluded).
+    - `tests/security/test_understanding_security.py` (`1` failure): host WinGet `ffmpeg.EXE` path surfaced `AppData` in capabilities output.
+- **`tests/e2e/`:** Not run in this pass because those tests call live Ollama inference.
+
+### C. Ruff Lint
+- Clean across Phase-2 files edited/added (`apps/api/dynamism/api/v1/deliverables.py`, `apps/api/dynamism/services/auth/service.py`, `benchmarks/run_faithfulness.py`, etc.). Pre-existing lint issues elsewhere in the repository were left untouched.
+
+### D. Frontend Typecheck, Vitest & Production Build (`apps/web`)
+- **`npm run typecheck`** (`tsc --noEmit`): **`0` errors**.
+- **`npm run test`** (`vitest run`): **`12` test files passed, `44` tests passed** in `10.41s`:
   - `tests/api.test.ts` (`3`)
   - `tests/workflows.test.ts` (`3`)
   - `tests/components.test.tsx` (`7`)
-  - `tests/i18n.test.tsx` (`3`)
+  - `tests/i18n.test.tsx` (`3` — asserts Telugu `shortLabel === "తె"` plus tour/false-flag/login Hindi & Telugu labels)
   - `tests/ask-dynamism.test.tsx` (`2`)
+  - `tests/toast-accessibility.test.tsx` (`3` — ARIA roles/politeness, toggle persistence, mocked `speechSynthesis` `en-US`/`hi-IN`/`te-IN` & missing-API guard safety)
+  - `tests/onboarding-tour.test.tsx` (`2` — 5 steps, Back/Next/Finish, `Escape`, `localStorage` persistence & Replay)
   - `tests/multi-output-panel.test.tsx` (`1`)
   - `tests/review.test.tsx` (`7`)
-  - `tests/rbac-portal.test.tsx` (`6`)
+  - `tests/rbac-portal.test.tsx` (`6` — includes `admin`, `supervisor`, `author`, and `reviewer` nav & login cards)
   - `tests/notebook-output-studio.test.tsx` (`4`)
   - `tests/notebook-source-studio.test.tsx` (`3`)
-- **`npm run build`** (`next build`): compiled and generated **`44/44`** routes cleanly
+- **`npm run build`** (`next build`): compiled in `12.6s`, generated **`44/44` routes** cleanly.
+
+*(Prior pre-Phase-2 targeted deliverable suite on `39` tests in `63.16s` also passed: `test_summary_styles.py` `3`, `test_deliverables_registry.py` `12`, `test_deliverable_renderers.py` `9`, `test_transformations.py` `13`, `test_infographic_styles.py` `2`.)*
 
 ---
 
-## 4. Live End-to-End Browser & Service Verification
+## 5. Benchmark Results (Directly Observed)
 
-- **Live Readiness Health Check (`GET http://127.0.0.1:8000/api/v1/health/ready`):**
-  `{"status":"ready","application":"available","checks":{"database":{"status":"ok"},"storage":{"status":"ok","free_bytes":103081836544}},...}`
-- **Live Browser Flow — Multilingual Summary (`hi`):**
-  - Generated Hindi Executive Summary (`KPI Pillars`, PDF) on live stack (`trq_01MA917SAKJHJ2AKT207XAB6YH`), `Validation: passed · Security passed`, verified rendered output preview in workspace iframe.
-- **Live Browser Flow — Email Letter & Instagram Post (`en`):**
-  - Verified `http://127.0.0.1:3005/transformations/new` Step 2 Studio displays all 5 tiles (`Summary`, `Infographic`, `Reports`, `Email`, `Post`), locks both `Email` (`Plain-Paper Letter`) and `Post` (`Insta`, with `Facebook` and `X` disabled as `Soon`) strictly to English (`en`), and generates transformation `trq_01MA93CMZR0QXQ7WZ6ADRDCQN1` (`2` outputs, `2` artifacts: `vis.social_card` `.png` and `writ.management_memo` `.pdf`) with `0` browser console/page errors or 4xx/5xx HTTP errors.
+### A. 5-Output Performance Benchmark ([`benchmarks/results/phase2_perf.json`](benchmarks/results/phase2_perf.json))
+- **Mode:** `deterministic` (`is_mock_router: true`, generated `2026-12-20T08:55:58Z`)
+- **Input:** `50`-page synthetic PDF (`19,198` bytes, **`103`** CES evidence records)
+- **Ingest + CES build:** **`469.0 ms`**
+- **Outputs:** **`5`** deliverables / **`7`** artifacts (`writ.research_summary` `[pdf, md]`, `writ.faq_document` `[md, html]`, `pres.pitch_deck` `[pptx]`, `writ.management_memo` `[pdf]`, `soc.linkedin_post` `[txt]`)
+- **Total wall time:** **`4.013s`** (`4013.0 ms`) — **`nfr_under_30s: true`**, **`r1_under_60s: true`**
+- **Pipeline stage breakdown (`pipeline_timings_ms`):** `source_resolution_ms: 1.23`, `planning_ms: 11.45`, `workflow_generation_ms: 216.94`, `content_validation_ms: 0.24`, `rendering_ms: 3484.05`, `artifact_validation_ms: 77.71`, `persistence_ms: 96.22` (`total_ms: 3933.59`)
+- **Limitation:** Deterministic mock router run (measures real ingestion, CES, planning, validation, rendering, and persistence overhead; live Ollama inference time depends on local GPU/CPU hardware and should be measured separately with `--mode local`).
+
+### B. 10-Document Faithfulness Evaluation ([`docs/FAITHFULNESS_EVALUATION_REPORT.md`](docs/FAITHFULNESS_EVALUATION_REPORT.md))
+- **Generated at:** `2026-12-20T08:58:44Z`
+- **Verifier:** `dynamism.services.security.verification.verify_content (policy 10.0.0)`
+- **Corpus:** 10 synthetic documents (`doc_01_policy.txt` .. `doc_10_advisory.txt`, zero real personal data)
+
+| Metric | Value |
+|---|---:|
+| Total grounded claims evaluated | `30` |
+| Grounded claims marked `supported` | `30` |
+| Overall faithfulness ratio (`supported / total`) | **`1.0000`** |
+| Mean per-document faithfulness score | **`1.0000`** |
+| Injected hallucination / altered-number checks caught | **`20 / 20 (100.0%)`** |
+| Target (`>= 0.90`) | **PASS** |
+
+- **Limitation:** Tests deterministic CES verification on grounded text extractions and controlled negative injections without live LLM free-form paraphrasing.
+
+---
+
+## 6. Live Browser & Remaining Manual Checks
+
+### Previously Verified Live Runs
+- `GET http://127.0.0.1:8000/api/v1/health/ready`: database `ok`, storage `ok` (`103,081,836,544` bytes free).
+- Live Hindi Executive Summary PDF (`trq_01MA917SAKJHJ2AKT207XAB6YH`, `KPI Pillars`, `Validation: passed · Security passed`).
+- Live English Email Letter & Instagram Post (`trq_01MA93CMZR0QXQ7WZ6ADRDCQN1`, `2` outputs / `2` artifacts, `0` console/4xx/5xx errors).
+
+### Still Requiring Manual Human Verification
+- Live Lighthouse accessibility/performance screenshot and real-browser `360px` mobile sweep.
+- Real-browser Telugu (`te-IN`) and Hindi (`hi-IN`) `speechSynthesis` voice playback & Web Audio chime test.
+- Live Ollama run: `python benchmarks/run_phase2_perf.py --mode local`.
+- 3-minute demo video and final Git docs cleanup / `phase2-final` tag pass.
