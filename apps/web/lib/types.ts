@@ -566,3 +566,87 @@ export interface ConversionRecord {
   download_url: string | null;
   note: string;
 }
+
+export type AccountRole = "admin" | "supervisor";
+
+export interface AuthUser {
+  id: string;
+  role: AccountRole;
+  name: string;
+  emp_id: string;
+  user_id: string;
+  status: string;
+  created_by: string;
+  created_at: string | null;
+  updated_at: string | null;
+  last_login_at: string | null;
+  review_counts?: {
+    total: number;
+    pending: number;
+    approved: number;
+    rejected: number;
+  };
+}
+
+export interface SupervisorReviewRequest {
+  id: string;
+  project_id: string;
+  project_name: string;
+  task_id: string;
+  transformation_id: string;
+  transformation_status: string | null;
+  version_id: string | null;
+  artifact_id: string | null;
+  deliverable_name: string;
+  output_format: string;
+  supervisor_account_id: string;
+  supervisor_name: string;
+  supervisor_emp_id: string;
+  supervisor_user_id: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  security_outcome: string;
+  security_reasons: string[];
+  request_note: string;
+  decision_note: string;
+  decided_by: string | null;
+  decided_at: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface SupervisorReviewDetail {
+  request: SupervisorReviewRequest;
+  project: { id: string; name: string; description: string } | null;
+  task: {
+    id: string;
+    title: string;
+    objective: string;
+    status: string;
+    audience: string;
+    tone: string;
+    style: string;
+    created_at: string | null;
+  } | null;
+  transformation: Record<string, unknown> | null;
+  sources: {
+    id: string;
+    source_type: string;
+    source_name: string;
+    original_filename: string | null;
+    submitted_url: string | null;
+    status: string;
+    word_count: number;
+    char_count: number;
+    created_at: string | null;
+  }[];
+  artifacts: Record<string, unknown>[];
+  versions: {
+    version_id: string;
+    version_number: number;
+    deliverable_id: string;
+    deliverable_title: string;
+    status: string;
+    content_hash: string;
+    content: Record<string, unknown>;
+  }[];
+}

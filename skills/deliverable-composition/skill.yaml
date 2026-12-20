@@ -127,6 +127,8 @@ output_schema:
                         type: string
                       group:
                         type: string
+                      detail:
+                        type: string
                     required: [id, label]
                     additionalProperties: false
                 edges:

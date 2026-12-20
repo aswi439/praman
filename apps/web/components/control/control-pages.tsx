@@ -98,7 +98,7 @@ export function ApprovalsPage() {
             {approved.length === 0 ? <p className="mt-2 text-[12.5px] text-secondary">No approved versions in the current queue.</p> : (
               <ul className="mt-3 space-y-2">
                 {approved.map((item) => (
-                  <li key={item.version_id} className="rounded-xl border border-subtle bg-[#fafcff] p-3">
+                  <li key={item.version_id} className="rounded-xl border border-subtle bg-[#fafafa] p-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="min-w-0">
                         <p className="truncate text-[13px] font-semibold text-primary">{item.title}</p>
@@ -108,7 +108,7 @@ export function ApprovalsPage() {
                     </div>
                     <div className="mt-2 flex flex-wrap gap-2">
                       <Link href={`/review/${item.version_id}`} className="btn-soft !py-1.5 text-xs">Open version</Link>
-                      {item.approved ? <span className="chip bg-[#f5f9ff] font-mono text-[10px] text-tertiary">hash {item.content_hash.slice(0, 12)}…</span> : null}
+                      {item.approved ? <span className="chip bg-[#fafafa] font-mono text-[10px] text-tertiary">hash {item.content_hash.slice(0, 12)}…</span> : null}
                     </div>
                   </li>
                 ))}
@@ -120,7 +120,7 @@ export function ApprovalsPage() {
             {exports.length === 0 ? <p className="mt-2 text-[12.5px] text-secondary">No export jobs have been created.</p> : (
               <ul className="mt-3 space-y-2">
                 {exports.map((job) => (
-                  <li key={job.id} className="rounded-xl border border-subtle bg-[#fafcff] p-3">
+                  <li key={job.id} className="rounded-xl border border-subtle bg-[#fafafa] p-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[12.5px] font-semibold text-primary">{job.id}</span>
                       <StatusBadge status={job.status} />
@@ -385,7 +385,7 @@ export function SecurityCenter() {
               {findings.length === 0 ? <p className="mt-2 text-[12.5px] text-secondary">No findings recorded. Values are always masked.</p> : (
                 <ul className="mt-3 space-y-2">
                   {findings.map((finding) => (
-                    <li key={String(finding.id)} className="rounded-xl border border-subtle bg-[#fafcff] p-3">
+                    <li key={String(finding.id)} className="rounded-xl border border-subtle bg-[#fafafa] p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-[12.5px] font-semibold text-primary">{String(finding.category)} · {String(finding.severity)}</span>
                         <StatusBadge status={String(finding.status ?? "recorded")} />
@@ -404,7 +404,7 @@ export function SecurityCenter() {
               {gates.length === 0 ? <p className="mt-2 text-[12.5px] text-secondary">No gate results recorded.</p> : (
                 <ul className="mt-3 space-y-2">
                   {gates.map((gate) => (
-                    <li key={String(gate.id)} className="rounded-xl border border-subtle bg-[#fafcff] p-3">
+                    <li key={String(gate.id)} className="rounded-xl border border-subtle bg-[#fafafa] p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-[12.5px] font-semibold text-primary">{String(gate.resource_type)} · {String(gate.resource_id)}</span>
                         <StatusBadge status={String(gate.outcome)} />
@@ -456,7 +456,7 @@ export function SecurityAccessPage() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="panel-title">Principals</h2>
           {principals ? (
-            <span className="chip bg-[#edf6ff] text-[#2c5f94]">
+            <span className="chip bg-[#f4f4f5] text-[#0a0a0a]">
               {principals.mode === "registry" ? "Token registry" : "Single local principal"} · {principals.count}
             </span>
           ) : null}
@@ -513,7 +513,7 @@ export function SecurityAccessPage() {
                     <span className="block font-medium text-primary">{action.label}</span>
                     <span className="block text-[10.5px] text-tertiary">{action.id} · {action.description}</span>
                   </span>
-                  <span className="rounded-full bg-[#edf6ff] px-2 py-0.5 text-[10.5px] font-medium text-[#2c5f94]">{action.effect_class}{action.requires_confirmation ? " · confirmation" : ""}</span>
+                  <span className="rounded-full bg-[#f4f4f5] px-2 py-0.5 text-[10.5px] font-medium text-[#0a0a0a]">{action.effect_class}{action.requires_confirmation ? " · confirmation" : ""}</span>
                 </li>
               ))}
             </ul>
@@ -561,7 +561,7 @@ export function SecurityPoliciesPage() {
             <h2 className="panel-title">Classifications</h2>
             <div className="mt-3 flex flex-wrap gap-2">
               {asItems(meta.classifications).map((item) => (
-                <span key={String(item.id)} className="rounded-full border border-[#d9ecff] bg-[#edf6ff] px-3 py-1 text-[12px] font-medium text-[#2c5f94]">{String(item.id)} <span className="text-tertiary">rank {String(item.rank)}</span></span>
+                <span key={String(item.id)} className="rounded-full border border-[#e4e4e7] bg-[#f4f4f5] px-3 py-1 text-[12px] font-medium text-[#0a0a0a]">{String(item.id)} <span className="text-tertiary">rank {String(item.rank)}</span></span>
               ))}
             </div>
           </section>
@@ -590,12 +590,12 @@ export function SecurityPoliciesPage() {
                 <h2 className="panel-title">Disclosure actions and gate outcomes</h2>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {asItems(meta.disclosure_actions).map((item) => (
-                    <span key={String(item.id)} className="rounded-full border border-subtle bg-[#fafcff] px-2.5 py-1 text-[11px] text-secondary">{String(item.id)} · {String(item.severity)}</span>
+                    <span key={String(item.id)} className="rounded-full border border-subtle bg-[#fafafa] px-2.5 py-1 text-[11px] text-secondary">{String(item.id)} · {String(item.severity)}</span>
                   ))}
                 </div>
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   {asItems(meta.gate_outcomes).map((item) => (
-                    <span key={String(item)} className="rounded-full border border-[#d9ecff] bg-[#edf6ff] px-2.5 py-1 text-[11px] font-medium text-[#2c5f94]">{String(item)}</span>
+                    <span key={String(item)} className="rounded-full border border-[#e4e4e7] bg-[#f4f4f5] px-2.5 py-1 text-[11px] font-medium text-[#0a0a0a]">{String(item)}</span>
                   ))}
                 </div>
                 <p className="mt-3 text-[11.5px] leading-relaxed text-tertiary">{String(meta.note ?? "")}</p>
@@ -645,7 +645,7 @@ export function AuditLogsPage() {
             {events.length === 0 ? <p className="mt-2 text-[12.5px] text-secondary">No security events recorded.</p> : (
               <ul className="mt-3 space-y-1.5">
                 {events.map((event, index) => (
-                  <li key={String(event.seq ?? event.id ?? index)} className="rounded-lg border border-subtle bg-[#fafcff] px-3 py-2 text-[12px]">
+                  <li key={String(event.seq ?? event.id ?? index)} className="rounded-lg border border-subtle bg-[#fafafa] px-3 py-2 text-[12px]">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-medium text-primary">{String(event.type ?? "event")}</span>
                       <span className="text-[10.5px] text-tertiary">{formatDateTime(String(event.created_at ?? ""))}</span>
@@ -750,7 +750,7 @@ export function AnalyticsPage() {
               {[
                 ["p50", `${metrics.requests.p50_ms ?? "—"} ms`], ["p95", `${metrics.requests.p95_ms ?? "—"} ms`], ["Server errors", `${(metrics.requests.server_error_rate * 100).toFixed(1)}%`], ["Client errors", `${(metrics.requests.client_error_rate * 100).toFixed(1)}%`],
               ].map(([label, value]) => (
-                <div key={String(label)} className="rounded-xl border border-subtle bg-[#fafcff] p-3">
+                <div key={String(label)} className="rounded-xl border border-subtle bg-[#fafafa] p-3">
                   <dt className="text-[11px] text-secondary">{label}</dt>
                   <dd className="mt-0.5 text-[18px] font-semibold text-primary">{value}</dd>
                 </div>
@@ -824,7 +824,7 @@ export function SettingsPage() {
                   </li>
                 ))}
               </ul>
-              <p className="mt-3 rounded-lg bg-[#f5f9ff] px-3 py-2 text-[11.5px] leading-relaxed text-secondary">{health.note}</p>
+              <p className="mt-3 rounded-lg bg-[#fafafa] px-3 py-2 text-[11.5px] leading-relaxed text-secondary">{health.note}</p>
             </>
           ) : <p className="mt-2 text-[12.5px] text-secondary">{error ? "Unavailable." : "Checking…"}</p>}
         </section>
@@ -937,7 +937,7 @@ export function SystemSettingsPage() {
         {features.length === 0 ? <p className="mt-2 text-[12.5px] text-secondary">Feature registry unavailable.</p> : (
           <ul className="mt-3 grid gap-1.5 sm:grid-cols-2 xl:grid-cols-3">
             {features.map((feature) => (
-              <li key={feature.id} className="rounded-xl border border-subtle bg-[#fafcff] px-3 py-2">
+              <li key={feature.id} className="rounded-xl border border-subtle bg-[#fafafa] px-3 py-2">
                 <div className="flex items-center justify-between gap-2"><span className="text-[12px] font-semibold text-primary">{feature.label}</span><StatusBadge status={feature.status} /></div>
                 <p className="mt-0.5 text-[10.5px] text-tertiary">{feature.description}</p>
               </li>
@@ -949,8 +949,8 @@ export function SystemSettingsPage() {
         <section className="panel">
           <h2 className="panel-title">Environment and configuration files</h2>
           <p className="mt-2 text-[12.5px] leading-relaxed text-secondary">
-            All settings use the <code className="rounded bg-[#f5f9ff] px-1 text-[11px]">DYNAMISM_</code> prefix and are documented in
-            <code className="ml-1 rounded bg-[#f5f9ff] px-1 text-[11px]">docs/ENVIRONMENT_VARIABLES.md</code>. Secrets are never shown in the browser.
+            All settings use the <code className="rounded bg-[#fafafa] px-1 text-[11px]">DYNAMISM_</code> prefix and are documented in
+            <code className="ml-1 rounded bg-[#fafafa] px-1 text-[11px]">docs/ENVIRONMENT_VARIABLES.md</code>. Secrets are never shown in the browser.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Link href="/models/runtime" className="btn-soft !py-1.5 text-xs">Runtime monitor</Link>

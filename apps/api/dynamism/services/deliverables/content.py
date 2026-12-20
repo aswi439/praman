@@ -68,7 +68,7 @@ def _iter_block_texts(block: dict[str, Any]) -> list[str]:
     elif kind == "diagram":
         for node in block.get("nodes") or []:
             if isinstance(node, dict):
-                texts.append(str(node.get("label") or ""))
+                texts.extend([str(node.get("label") or ""), str(node.get("detail") or "")])
     elif kind == "timeline":
         for event in block.get("events") or []:
             if isinstance(event, dict):
@@ -364,6 +364,7 @@ def inject_content_metadata(
     *,
     request_id: str,
     evidence_ids: list[str],
+    output_constraints: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Attach trusted generation metadata without trusting model-supplied values."""
     payload = dict(content)
@@ -383,5 +384,21 @@ def inject_content_metadata(
             "evidence_ids": list(evidence_ids),
         }
     )
+    layout = str((output_constraints or {}).get("infographic_layout") or "").strip().lower()
+    if layout and layout != "auto":
+        metadata["infographic_layout"] = layout
+    summary_layout = str((output_constraints or {}).get("summary_layout") or "").strip().lower()
+    if summary_layout and summary_layout != "auto":
+        metadata["summary_layout"] = summary_layout
+    email_layout = str(
+        (output_constraints or {}).get("communication_template")
+        or (output_constraints or {}).get("email_layout")
+        or ""
+    ).strip().lower()
+    if email_layout:
+        metadata["communication_template"] = email_layout
+    post_layout = str((output_constraints or {}).get("post_layout") or "").strip().lower()
+    if post_layout:
+        metadata["post_layout"] = post_layout
     payload["metadata"] = metadata
     return payload

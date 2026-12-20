@@ -151,16 +151,18 @@ def evaluate_artifact(
     body_text = content_text(content)
     combined_text = "\n".join(part for part in (body_text, inspection.text) if part)
     detected = scan_text(combined_text)
-    declared_base = "INTERNAL"
+    declared_base = "PUBLIC" if audience == "PUBLIC" else "INTERNAL"
     classification_decision = classify_text(
         combined_text,
         current=declared_base,
         source="detection",
     )
     cited_ids = evidence_ids if evidence_ids is not None else artifact_evidence_ids(session, artifact)
-    evidence_classification = max_classification(
-        *[row.classification for row in evidence_rows(session, cited_ids)]
-    ) if cited_ids else "PUBLIC"
+    evidence_classification = (
+        max_classification(*[effective_evidence_classification(row, audience) for row in evidence_rows(session, cited_ids)])
+        if cited_ids
+        else "PUBLIC"
+    )
     classification = max_classification(
         classification_decision.classification,
         evidence_classification,
@@ -338,6 +340,15 @@ def evaluate_artifact(
         "blocking_findings": blocking_findings,
         "review_findings": review_findings,
     }
+
+
+def effective_evidence_classification(row: Any, audience: str) -> str:
+    """Return effective classification for an evidence row under ``audience``."""
+    classification = str(getattr(row, "classification", None) or "INTERNAL")
+    source = str(getattr(row, "classification_source", None) or "default")
+    if (audience or "").strip().upper() == "PUBLIC" and source == "default" and classification == "INTERNAL":
+        return "PUBLIC"
+    return classification
 
 
 def evidence_rows(session: Session, evidence_ids: list[str]) -> list[EvidenceRecord]:

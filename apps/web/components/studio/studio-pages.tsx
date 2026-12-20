@@ -134,7 +134,7 @@ export function AgentDetail({ id }: { id: string }) {
             <p className="mt-1 text-[11.5px] text-tertiary">Tools: {agent.tools.join(", ") || "none"}</p>
             <div className="mt-3 grid gap-2 sm:grid-cols-2">
               {(agent.skill_details ?? []).map((skill) => (
-                <Link key={skill.id} href={`/skills/${encodeURIComponent(skill.id)}`} className="rounded-xl border border-subtle bg-[#fafcff] px-3 py-2.5 hover:border-[#c9e3ff]">
+                <Link key={skill.id} href={`/skills/${encodeURIComponent(skill.id)}`} className="rounded-xl border border-subtle bg-[#fafafa] px-3 py-2.5 hover:border-[#d4d4d8]">
                   <span className="block text-[12.5px] font-semibold text-primary">{skill.name ?? skill.id}</span>
                   <span className="mt-0.5 block text-[11px] text-tertiary">{skill.id} · {skill.state}</span>
                 </Link>
@@ -148,7 +148,7 @@ export function AgentDetail({ id }: { id: string }) {
             {executions.length === 0 ? <p className="mt-2 text-[12.5px] text-secondary">No executions recorded for this agent yet.</p> : (
               <ul className="mt-3 space-y-2">
                 {executions.map((execution) => (
-                  <li key={execution.id} className="rounded-xl border border-subtle bg-[#fafcff] px-3 py-2.5">
+                  <li key={execution.id} className="rounded-xl border border-subtle bg-[#fafafa] px-3 py-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="truncate text-[12px] font-medium text-primary">{execution.input?.instruction || execution.id}</span>
                       <StatusBadge status={execution.status} />
@@ -231,7 +231,7 @@ export function SkillDetail({ id }: { id: string }) {
             <h2 className="panel-title">Purpose and operations</h2>
             <p className="mt-2 text-[13px] leading-relaxed text-secondary">{skill.purpose}</p>
             <div className="mt-3 flex flex-wrap gap-1.5">
-              {skill.operations.map((op) => <span key={op} className="rounded-full border border-[#d9ecff] bg-[#edf6ff] px-2.5 py-0.5 text-[11px] font-medium text-[#2c5f94]">{op}</span>)}
+              {skill.operations.map((op) => <span key={op} className="rounded-full border border-[#e4e4e7] bg-[#f4f4f5] px-2.5 py-0.5 text-[11px] font-medium text-[#0a0a0a]">{op}</span>)}
             </div>
             <h3 className="mt-4 text-[13px] font-semibold text-primary">Behaviour</h3>
             <p className="mt-1 text-[12.5px] text-secondary">{skill.behaviour}</p>
@@ -241,9 +241,9 @@ export function SkillDetail({ id }: { id: string }) {
           <section className="panel">
             <h2 className="panel-title">Schemas</h2>
             <p className="mt-2 text-[11px] font-semibold text-secondary">Input schema</p>
-            <pre className="mt-1 max-h-[200px] overflow-auto whitespace-pre-wrap rounded-lg bg-[#f5f9ff] p-3 font-mono text-[10.5px] text-secondary">{JSON.stringify(skill.input_schema, null, 2)}</pre>
+            <pre className="mt-1 max-h-[200px] overflow-auto whitespace-pre-wrap rounded-lg bg-[#fafafa] p-3 font-mono text-[10.5px] text-secondary">{JSON.stringify(skill.input_schema, null, 2)}</pre>
             <p className="mt-3 text-[11px] font-semibold text-secondary">Output schema</p>
-            <pre className="mt-1 max-h-[200px] overflow-auto whitespace-pre-wrap rounded-lg bg-[#f5f9ff] p-3 font-mono text-[10.5px] text-secondary">{JSON.stringify(skill.output_schema, null, 2)}</pre>
+            <pre className="mt-1 max-h-[200px] overflow-auto whitespace-pre-wrap rounded-lg bg-[#fafafa] p-3 font-mono text-[10.5px] text-secondary">{JSON.stringify(skill.output_schema, null, 2)}</pre>
           </section>
         </div>
         <aside className="flex flex-col gap-5">
@@ -271,7 +271,7 @@ export function SkillDetail({ id }: { id: string }) {
             {skill.compatible_agent_details ? (
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {skill.compatible_agent_details.map((agent) => (
-                  <Link key={agent.id} href={`/agents/${encodeURIComponent(agent.id)}`} className="rounded-full border border-subtle px-2.5 py-1 text-[11px] text-secondary hover:border-[#c9e3ff]">
+                  <Link key={agent.id} href={`/agents/${encodeURIComponent(agent.id)}`} className="rounded-full border border-subtle px-2.5 py-1 text-[11px] text-secondary hover:border-[#d4d4d8]">
                     {agent.name}
                   </Link>
                 ))}
@@ -391,9 +391,9 @@ export function OrchestratorDetail({ id }: { id: string }) {
             <h2 className="panel-title">Workflow state</h2>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <StatusBadge status={String(workflow.status)} />
-              <span className="chip bg-[#edf6ff] text-[#2c5f94]">Approval: {workflow.approval_state}</span>
-              <span className="chip bg-[#f5f9ff] text-secondary">Plan version {workflow.plan_version}</span>
-              <span className="chip bg-[#f5f9ff] text-secondary">Run {workflow.run_count}</span>
+              <span className="chip bg-[#f4f4f5] text-[#0a0a0a]">Approval: {workflow.approval_state}</span>
+              <span className="chip bg-[#fafafa] text-secondary">Plan version {workflow.plan_version}</span>
+              <span className="chip bg-[#fafafa] text-secondary">Run {workflow.run_count}</span>
             </div>
             <p className="mt-2 text-[11.5px] text-tertiary">Created {formatDateTime(workflow.created_at)} · started {formatDateTime(workflow.started_at)} · finished {formatDateTime(workflow.finished_at)}</p>
             {workflow.error_detail ? <p className="mt-2 rounded-lg bg-[#fff1f2] px-3 py-2 text-[12px] text-[#a8434e]">{workflow.error_code}: {workflow.error_detail}</p> : null}
@@ -401,7 +401,7 @@ export function OrchestratorDetail({ id }: { id: string }) {
             {tasks.length === 0 ? <p className="mt-1 text-[12.5px] text-secondary">No task state is available.</p> : (
               <ul className="mt-2 space-y-2">
                 {tasks.map((task) => (
-                  <li key={task.key} className="rounded-xl border border-subtle bg-[#fafcff] p-3">
+                  <li key={task.key} className="rounded-xl border border-subtle bg-[#fafafa] p-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-[12.5px] font-semibold text-primary">{task.title} <span className="font-normal text-tertiary">({task.key})</span></p>
                       <StatusBadge status={task.status} />
@@ -423,7 +423,7 @@ export function OrchestratorDetail({ id }: { id: string }) {
               {result.summaries.length > 0 ? (
                 <ul className="mt-3 space-y-2">
                   {result.summaries.map((summary) => (
-                    <li key={`${summary.task_key}-${summary.execution_id}`} className="rounded-xl border border-subtle bg-[#fafcff] p-3">
+                    <li key={`${summary.task_key}-${summary.execution_id}`} className="rounded-xl border border-subtle bg-[#fafafa] p-3">
                       <p className="text-[11px] text-tertiary">{summary.agent_id} · {summary.task_key} · {summary.kind}</p>
                       <p className="mt-1 whitespace-pre-wrap text-[12.5px] leading-relaxed text-primary">{summary.text}</p>
                     </li>

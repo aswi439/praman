@@ -132,7 +132,7 @@ export function ModelDetail({ id }: { id: string }) {
             <h3 className="mt-4 text-[13px] font-semibold text-primary">Capabilities</h3>
             <div className="mt-1.5 flex flex-wrap gap-1.5">
               {model.capabilities.map((capability) => (
-                <span key={capability} className="rounded-full border border-[#d9ecff] bg-[#edf6ff] px-2.5 py-0.5 text-[11px] font-medium text-[#2c5f94]">{capability}</span>
+                <span key={capability} className="rounded-full border border-[#e4e4e7] bg-[#f4f4f5] px-2.5 py-0.5 text-[11px] font-medium text-[#0a0a0a]">{capability}</span>
               ))}
             </div>
             <h3 className="mt-4 text-[13px] font-semibold text-primary">Modalities</h3>
@@ -144,7 +144,7 @@ export function ModelDetail({ id }: { id: string }) {
               {[
                 ["VRAM", model.resources.vram_gb_est], ["RAM", model.resources.ram_gb_est], ["Disk", model.resources.disk_gb],
               ].map(([label, value]) => (
-                <div key={String(label)} className="rounded-xl border border-subtle bg-[#fafcff] p-3">
+                <div key={String(label)} className="rounded-xl border border-subtle bg-[#fafafa] p-3">
                   <p className="text-[11px] text-secondary">{label} (GB)</p>
                   <p className="mt-0.5 text-[18px] font-semibold text-primary">{value != null ? String(value) : "—"}</p>
                 </div>
@@ -384,7 +384,7 @@ export function ModelRouterPage() {
               {requests.length === 0 ? <p className="mt-2 text-[12.5px] text-secondary">No requests recorded.</p> : (
                 <ul className="mt-3 space-y-2">
                   {requests.map((item) => (
-                    <li key={item.request_id} className="rounded-xl border border-subtle bg-[#fafcff] px-3 py-2.5">
+                    <li key={item.request_id} className="rounded-xl border border-subtle bg-[#fafafa] px-3 py-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-[12px] font-semibold text-primary">{item.capability} → {item.model_id ?? "no model"}</span>
                         <StatusBadge status={item.status} />
@@ -404,8 +404,8 @@ export function ModelRouterPage() {
                 <p className="mt-2 text-[12.5px] leading-relaxed text-secondary">{metrics.note}</p>
                 {models ? <p className="mt-2 text-[12px] text-secondary">{models.note}</p> : null}
                 <p className="mt-2 text-[11.5px] leading-relaxed text-tertiary">
-                  The router is configured in <code className="rounded bg-[#f5f9ff] px-1 text-[11px]">models/routing.yaml</code> and
-                  the registry in <code className="rounded bg-[#f5f9ff] px-1 text-[11px]">models/registry.yaml</code>. Changes to routing
+                  The router is configured in <code className="rounded bg-[#fafafa] px-1 text-[11px]">models/routing.yaml</code> and
+                  the registry in <code className="rounded bg-[#fafafa] px-1 text-[11px]">models/registry.yaml</code>. Changes to routing
                   configuration are made on the backend, not from this page.
                 </p>
               </section>
@@ -414,7 +414,7 @@ export function ModelRouterPage() {
                 {models ? (
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {Array.from(new Set(models.models.filter((m) => m.enabled && ["AVAILABLE", "READY", "BUSY"].includes(m.state)).flatMap((m) => m.capabilities))).map((cap) => (
-                      <span key={cap} className="rounded-full border border-[#d9ecff] bg-[#edf6ff] px-2.5 py-0.5 text-[11px] font-medium text-[#2c5f94]">{cap}</span>
+                      <span key={cap} className="rounded-full border border-[#e4e4e7] bg-[#f4f4f5] px-2.5 py-0.5 text-[11px] font-medium text-[#0a0a0a]">{cap}</span>
                     ))}
                   </div>
                 ) : <p className="mt-2 text-[12.5px] text-secondary">No model data.</p>}

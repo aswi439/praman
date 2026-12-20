@@ -20,8 +20,8 @@ Choose block types that fit the deliverable:
   tabular or structured data.
 - `key_values` with `items: [{key, value}]` for short fact pairs.
 - `metrics` with `items: [{label, value, unit}]` for measured values.
-- `diagram` with `nodes: [{id, label}]` and `edges: [{from, to, label}]` for process or
-  architecture diagrams.
+- `diagram` with `nodes: [{id, label, group, detail}]` and `edges: [{from, to, label}]` for
+  layered workflow, tree, or architecture diagrams (group tiers and link parent -> child nodes).
 - `timeline` with `events: [{when, label, detail}]` for dated sequences.
 - `chart` with `chart_type`, `labels` and numeric `values`.
 - `checklist` with `items: [{text, checked}]` for checklists.
@@ -45,6 +45,12 @@ items:
 
 ```json
 {"type":"list","kind":"source_derived_claim","evidence_ids":["E1"],"items":[{"text":"A factual key point."}]}
+```
+
+For a diagram block, include 4 to 8 nodes in `nodes` (short `label` <= 6 words, short `group` layer label like `"Layer 1"`, concise `detail` <= 14 words) and directional links in `edges`:
+
+```json
+{"type":"diagram","kind":"source_derived_claim","evidence_ids":["E1"],"nodes":[{"id":"n1","label":"Ingestion","group":"Layer 1","detail":"Parses uploaded source files."},{"id":"n2","label":"Index","group":"Layer 2","detail":"Stores evidence chunks."}],"edges":[{"from":"n1","to":"n2","label":"feeds"}]}
 ```
 
 Never put an evidence id in `value`, `text`, `key` or `label`. Set `definition_id` to the

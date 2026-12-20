@@ -292,8 +292,9 @@ def workflow_events(
     after_seq = int(last_event_id) if last_event_id and last_event_id.isdigit() else after
     settings = get_settings()
     max_seconds = 10.0 if settings.environment == "test" else 30.0
-    # End the request transaction before the long-lived stream starts.
+    # End the request transaction and return the DB connection BEFORE the long-lived stream starts.
     session.commit()
+    session.close()
     return StreamingResponse(
         stream_events(
             workflow_id=workflow.id,

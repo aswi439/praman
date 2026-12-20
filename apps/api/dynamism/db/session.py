@@ -27,20 +27,31 @@ def _apply_sqlite_pragmas(dbapi_connection, _record) -> None:  # type: ignore[no
     cursor = dbapi_connection.cursor()
     cursor.execute("PRAGMA journal_mode=WAL")
     cursor.execute("PRAGMA foreign_keys=ON")
-    cursor.execute("PRAGMA busy_timeout=15000")
+    cursor.execute("PRAGMA busy_timeout=5000")
     cursor.execute("PRAGMA synchronous=NORMAL")
     cursor.close()
 
 
 def make_engine(database_url: str) -> Engine:
     is_sqlite = database_url.startswith("sqlite")
-    if is_sqlite and ":memory:" not in database_url:
+    is_file_sqlite = is_sqlite and ":memory:" not in database_url
+    if is_file_sqlite:
         path = database_url.replace("sqlite:///", "", 1)
         Path(path).parent.mkdir(parents=True, exist_ok=True)
+    pool_kwargs: dict[str, object] = {}
+    if is_file_sqlite:
+        pool_kwargs = {
+            "pool_size": 25,
+            "max_overflow": 50,
+            "pool_timeout": 5,
+            "pool_pre_ping": True,
+            "pool_recycle": 1800,
+        }
     engine = create_engine(
         database_url,
         future=True,
         connect_args={"check_same_thread": False} if is_sqlite else {},
+        **pool_kwargs,
     )
     if is_sqlite:
         event.listen(engine, "connect", _apply_sqlite_pragmas)
@@ -48,6 +59,8 @@ def make_engine(database_url: str) -> Engine:
         event.listen(engine, "before_cursor_execute", _before_sqlite_write)
         event.listen(engine, "commit", _after_sqlite_transaction)
         event.listen(engine, "rollback", _after_sqlite_transaction)
+        event.listen(engine, "checkin", _on_pool_checkin_or_invalidate)
+        event.listen(engine, "invalidate", _on_pool_checkin_or_invalidate)
     return engine
 
 
@@ -98,6 +111,18 @@ def _before_sqlite_write(conn, cursor, statement, parameters, context, executema
 
 def _after_sqlite_transaction(conn) -> None:  # type: ignore[no-untyped-def]
     _release_write(conn)
+
+
+def _on_pool_checkin_or_invalidate(dbapi_connection, _connection_record, _exception=None) -> None:  # type: ignore[no-untyped-def]
+    if dbapi_connection is None:
+        return
+    key = id(dbapi_connection)
+    with _HELD_GUARD:
+        if key not in _HELD_CONNECTIONS:
+            return
+        _HELD_CONNECTIONS.discard(key)
+    with suppress(RuntimeError):  # pragma: no cover
+        _WRITE_LOCK.release()
 
 
 def acquire_write_lock(session: Session) -> None:
@@ -164,17 +189,38 @@ def create_schema(database_url: str) -> Engine:
     return engine
 
 
-def seed_local_profile() -> None:
-    with transaction() as session:
+def seed_local_profile(database_url: str | None = None) -> None:
+    from ..services.auth.service import ensure_default_admin
+
+    def _seed(session: Session) -> None:
         if session.get(AppProfile, "prf_local") is None:
             session.add(AppProfile(id="prf_local", display_name="Local user", created_at=utcnow()))
+        ensure_default_admin(session)
 
-
-def database_health() -> dict[str, object]:
-    try:
+    if _session_factory is not None:
         with transaction() as session:
+            _seed(session)
+        return
+    if database_url:
+        engine = make_engine(database_url)
+        factory = sessionmaker(bind=engine, expire_on_commit=False, future=True)
+        try:
+            with factory() as session:
+                _seed(session)
+                session.commit()
+        finally:
+            engine.dispose()
+
+
+def database_health(session: Session | None = None) -> dict[str, object]:
+    try:
+        if session is not None:
             session.execute(text("SELECT 1"))
             profile = session.get(AppProfile, "prf_local")
+        else:
+            with transaction() as owned:
+                owned.execute(text("SELECT 1"))
+                profile = owned.get(AppProfile, "prf_local")
         return {"status": "ok", "profile": profile.display_name if profile else None}
     except Exception as exc:  # pragma: no cover - defensive
         return {"status": "unavailable", "reason": type(exc).__name__}

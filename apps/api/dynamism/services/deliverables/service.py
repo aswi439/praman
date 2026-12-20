@@ -63,6 +63,8 @@ from .registry import (
     DETAIL_LEVELS,
     OBJECTIVES,
     STYLES,
+    SUMMARY_DELIVERABLE_IDS,
+    SUMMARY_LANGUAGES,
     SUPPORTED_LANGUAGES,
     TONES,
     DeliverableDefinition,
@@ -250,8 +252,13 @@ def _set_status(
 
 
 # --------------------------------------------------------------------------- config
-def normalize_config(values: dict[str, Any] | None) -> dict[str, Any]:
+def normalize_config(
+    values: dict[str, Any] | None,
+    *,
+    allowed_languages: dict[str, str] | None = None,
+) -> dict[str, Any]:
     source = values or {}
+    langs = allowed_languages or SUPPORTED_LANGUAGES
     audience = str(source.get("audience") or "MANAGEMENT").strip().upper()
     tone = str(source.get("tone") or "professional").strip().lower()
     language = str(source.get("language") or "en").strip().lower()
@@ -263,12 +270,13 @@ def normalize_config(values: dict[str, Any] | None) -> dict[str, Any]:
         errors.append({"field": "audience", "reason": f"Audience must be one of: {', '.join(AUDIENCES)}."})
     if tone not in TONES:
         errors.append({"field": "tone", "reason": f"Tone must be one of: {', '.join(TONES)}."})
-    if language not in SUPPORTED_LANGUAGES:
+    if language not in langs:
         errors.append(
             {
                 "field": "language",
-                "reason": "This language is not supported by tested local validation yet. Supported: "
-                + ", ".join(f"{code} ({name})" for code, name in SUPPORTED_LANGUAGES.items())
+                "reason": "This language is not supported by tested local validation for this deliverable yet. "
+                "Hindi & Telugu are supported only for Summary deliverables; standard deliverables support: "
+                + ", ".join(f"{code} ({name})" for code, name in langs.items())
                 + ".",
             }
         )
@@ -485,17 +493,66 @@ def _block_text_items(block: dict[str, Any]) -> list[dict[str, str]]:
                 add("; ".join(f"{key}: {value}" for key, value in row.items()))
             else:
                 add(row)
-    for key in ("values", "items", "nodes", "events"):
+    for key in (
+        "values",
+        "items",
+        "nodes",
+        "events",
+        "cards",
+        "panels",
+        "metrics",
+        "stats",
+        "highlights",
+        "facts",
+        "points",
+        "series",
+        "data",
+        "steps",
+        "sections",
+    ):
         entries = block.get(key)
         if not isinstance(entries, list):
             continue
-        labels = block.get("labels") if isinstance(block.get("labels"), list) else []
+        raw_labels = block.get("labels") or block.get("categories") or block.get("x") or block.get("names")
+        labels = raw_labels if isinstance(raw_labels, list) else []
         for index, entry in enumerate(entries):
             if isinstance(entry, dict):
                 parts: list[str] = []
-                for field in ("key", "label", "when", "text", "value", "detail", "unit"):
+                preferred = (
+                    "when",
+                    "date",
+                    "year",
+                    "stage",
+                    "phase",
+                    "milestone",
+                    "key",
+                    "label",
+                    "name",
+                    "title",
+                    "heading",
+                    "category",
+                    "x",
+                    "metric",
+                    "event",
+                    "step",
+                    "text",
+                    "summary",
+                    "finding",
+                    "value",
+                    "y",
+                    "detail",
+                    "description",
+                    "caption",
+                    "unit",
+                )
+                skip = {"id", "type", "kind", "evidence_ids", "source_id", "from", "to", "checked"}
+                seen_fields: set[str] = set()
+                for field in [*preferred, *[k for k in entry.keys() if k not in preferred and k not in skip]]:
+                    if field in seen_fields or field in skip:
+                        continue
+                    seen_fields.add(field)
                     value = entry.get(field)
-                    if value is None or str(value).strip() == "":
+                    if value is None or isinstance(value, (list, dict)) or str(value).strip() == "":
                         continue
                     if field == "unit":
                         if parts:
@@ -503,13 +560,18 @@ def _block_text_items(block: dict[str, Any]) -> list[dict[str, str]]:
                     else:
                         parts.append(str(value).strip())
                 if not parts:
-                    parts = [str(value).strip() for value in entry.values() if str(value).strip()]
-                add(": ".join(parts[:2]) if len(parts) >= 2 else (parts[0] if parts else ""))
+                    parts = [
+                        str(value).strip()
+                        for k, value in entry.items()
+                        if k not in skip and not isinstance(value, (list, dict)) and str(value).strip()
+                    ]
+                add(": ".join(parts[:3]) if len(parts) >= 2 else (parts[0] if parts else ""))
             else:
                 label = labels[index] if index < len(labels) else ""
                 add(f"{label}: {entry}" if str(label).strip() else entry)
-    for key in ("text", "title", "subtitle"):
-        add(block.get(key))
+    if not items:
+        for key in ("text", "title", "subtitle", "summary", "caption", "description"):
+            add(block.get(key))
     return items
 
 
@@ -639,6 +701,8 @@ def _normalise_block(block: dict[str, Any]) -> tuple[dict[str, Any] | None, bool
             if all(labels):
                 return block, False
         items = _block_text_items(block)
+        if len(items) > 1:
+            return as_list(items), True
         if items:
             return as_paragraph(items[0]["text"]), True
         return _gap_paragraph(), True
@@ -1007,11 +1071,68 @@ def build_generation_instruction(
         visual = " visual block" if section.visual else ""
         tabular = " table block" if section.tabular else ""
         lines.append(f"- id={section.id}; title={section.title}; {marker}{visual}{tabular}")
+    if any(section.visual for section in definition.sections):
+        requested_layout = str((output_constraints or {}).get("infographic_layout") or "").strip().lower()
+        layout_hint = (
+            f"Requested visual layout style: '{requested_layout}'. "
+            if requested_layout and requested_layout != "auto"
+            else ""
+        )
+        lines.append(
+            "Visual section blocks: " + layout_hint + "emit structured visual blocks using ONLY valid types: "
+            "diagram (nodes:[{id,label,group,detail}] with short labels <=6 words, short group layer names like 'Layer 1', and concise detail <=14 words; "
+            "plus edges:[{from,to,label}] linking parent -> child nodes), "
+            "timeline (events:[{when,label,detail}] ordered chronologically), "
+            "chart (labels:[...], values:[numbers]), metrics (items:[{label,value,unit}]), or list/steps. "
+            "Emit 4 to 8 concise connected nodes/events/steps grounded strictly in the evidence; never repeat phrases."
+        )
+    if definition.id in SUMMARY_DELIVERABLE_IDS:
+        requested_sum_layout = str((output_constraints or {}).get("summary_layout") or "").strip().lower()
+        sum_hint = (
+            f"Requested executive summary design layout: '{requested_sum_layout}'. "
+            if requested_sum_layout and requested_sum_layout != "auto"
+            else ""
+        )
+        lines.append(
+            "Executive Summary structure: " + sum_hint + "organise concise executive overview paragraphs, sharp key bullet "
+            "highlights (4 to 8 actionable points), concrete next recommendations, and key_values/metrics when supported "
+            "strictly by cited evidence."
+        )
+    elif (output_constraints or {}).get("communication_template") == "email_letter" or definition.id == "writ.management_memo":
+        if str((output_constraints or {}).get("communication_template") or "").strip().lower() == "email_letter":
+            lines.append(
+                "Formal Business Email / Plain-Paper Letter format (English ONLY): Compose clear, concise business-letter "
+                "prose in English across Purpose (why you are writing), Background & Findings (concise supporting facts from evidence), "
+                "and Recommendations (specific request and formal thank-you). Never translate outside English."
+            )
+    if str((output_constraints or {}).get("post_layout") or "").strip().lower() == "instagram_post" or definition.id == "vis.social_card":
+        if str((output_constraints or {}).get("post_layout") or "").strip().lower() == "instagram_post" or definition.id == "vis.social_card":
+            lines.append(
+                "Instagram Post Pill Guide format (English ONLY): Emit a diagram block with exactly 4 themed pill cards as nodes "
+                "(short 1-3 word labels like topic headings, and 2-3 crisp bullets separated by ' | ' inside detail), connected "
+                "sequentially 1 -> 2 -> 3 -> 4, grounded in cited evidence in English only."
+            )
+    all_langs = {**SUPPORTED_LANGUAGES, **SUMMARY_LANGUAGES}
+    lang_code = str(config.get("language") or "en").strip().lower()
+    lang_name = all_langs.get(lang_code, lang_code)
+    lang_instruction = f"Language: {lang_code} ({lang_name}). Write all content in this language."
+    if lang_code == "hi" and definition.id in SUMMARY_DELIVERABLE_IDS:
+        lang_instruction = (
+            "Language: hi (Hindi / हिन्दी). Write ALL content — title, subtitle, section titles, narrative paragraphs, "
+            "bullet takeaways, recommendations, and table cells — in clear natural Hindi using Devanagari script (हिन्दी). "
+            "Keep numbers in ASCII digits (0-9) matching cited evidence verbatim, and keep evidence IDs (evd_...) unchanged."
+        )
+    elif lang_code == "te" and definition.id in SUMMARY_DELIVERABLE_IDS:
+        lang_instruction = (
+            "Language: te (Telugu / తెలుగు). Write ALL content — title, subtitle, section titles, narrative paragraphs, "
+            "bullet takeaways, recommendations, and table cells — in clear natural Telugu using Telugu script (తెలుగు). "
+            "Keep numbers in ASCII digits (0-9) matching cited evidence verbatim, and keep evidence IDs (evd_...) unchanged."
+        )
     lines.extend(
         [
             f"Audience: {config['audience']}. {AUDIENCE_PHRASES.get(config['audience'], '')}",
             f"Tone: {config['tone']}. {TONE_PHRASES.get(config['tone'], '')}",
-            f"Language: {config['language']} ({SUPPORTED_LANGUAGES.get(config['language'], '')}). Write all content in this language.",
+            lang_instruction,
             f"Detail level: {config['detail_level']}. {DETAIL_PHRASES.get(config['detail_level'], '')}",
             f"Objective: {config['objective']}. {OBJECTIVE_PHRASES.get(config['objective'], '')}",
             f"Style: {config['style']}. {STYLE_PHRASES.get(config['style'], '')}",
@@ -1096,9 +1217,20 @@ def output_to_dict(output: TransformationOutput) -> dict[str, Any]:
 
 
 def request_to_dict(session: Session, request: TransformationRequest, *, include_outputs: bool = True) -> dict[str, Any]:
+    from ...db.auth_models import SupervisorReviewRequest
+    from ..auth import service as auth_service
+
     outputs = sorted(request.outputs, key=lambda item: item.ordinal)
     workflow = session.get(Workflow, request.workflow_id) if request.workflow_id else None
     artifacts_total = sum(len(output.artifacts) for output in outputs)
+    review_scope = _loads(request.review_scope_json, {})
+    created_by = review_scope.get("_created_by") if isinstance(review_scope, dict) else None
+    latest_sup_review = session.execute(
+        select(SupervisorReviewRequest)
+        .where(SupervisorReviewRequest.transformation_id == request.id)
+        .order_by(SupervisorReviewRequest.created_at.desc())
+        .limit(1)
+    ).scalar_one_or_none()
     payload: dict[str, Any] = {
         "id": request.id,
         "transformation_id": request.id,
@@ -1117,7 +1249,9 @@ def request_to_dict(session: Session, request: TransformationRequest, *, include
         "warnings": _loads(request.warnings_json, []),
         "source_refs": _loads(request.source_refs_json, {}),
         "review_source_version_id": request.review_source_version_id,
-        "review_scope": _loads(request.review_scope_json, {}),
+        "review_scope": review_scope if isinstance(review_scope, dict) else {},
+        "created_by": created_by,
+        "supervisor_review": auth_service.review_request_to_dict(session, latest_sup_review) if latest_sup_review else None,
         "error_code": request.error_code,
         "error_detail": request.error_detail,
         "output_count": len(outputs),
@@ -1200,15 +1334,35 @@ def create_transformation(
     evidence_prep_warnings = prepare_task_evidence(session, task)
 
     registry = _registry()
-    config = normalize_config(config_values or {})
     resolved_list, resolution_warnings = _resolve_deliverables(
         session, registry, deliverable_ids=deliverable_ids, request_text=text
     )
+    all_summary = bool(resolved_list) and all(item.definition.id in SUMMARY_DELIVERABLE_IDS for item in resolved_list)
+    config = normalize_config(
+        config_values or {},
+        allowed_languages=SUMMARY_LANGUAGES if all_summary else SUPPORTED_LANGUAGES,
+    )
+    summary_lang = str((output_constraints or {}).get("summary_language") or "").strip().lower()
+    if summary_lang and summary_lang not in SUMMARY_LANGUAGES:
+        raise DynamismError(
+            ErrorCode.VALIDATION_FAILED,
+            422,
+            "Invalid summary language",
+            f"Summary language {summary_lang!r} is not supported. Supported: en, hi, te.",
+        )
     for item in resolved_list:
         _validate_audience(item.definition, config)
         _validate_template_config(item.definition, config)
     format_map = _resolve_formats(resolved_list, formats=formats, deliverable_formats=deliverable_formats)
 
+    scope_payload = dict(review_scope or {})
+    scope_payload["_created_by"] = {
+        "id": enforcer.principal.id,
+        "name": enforcer.principal.display_name,
+        "role": enforcer.principal.role,
+        "emp_id": getattr(enforcer.principal, "emp_id", None),
+        "user_id": getattr(enforcer.principal, "user_id", None),
+    }
     request = TransformationRequest(
         id=new_id("trq"),
         project_id=project_id,
@@ -1224,7 +1378,7 @@ def create_transformation(
         warnings_json=_dumps(list(dict.fromkeys([*evidence_prep_warnings, *resolution_warnings]))),
         source_refs_json="{}",
         review_source_version_id=review_source_version_id,
-        review_scope_json=_dumps(review_scope or {}),
+        review_scope_json=_dumps(scope_payload),
         idempotency_key=idempotency_key,
     )
     session.add(request)
@@ -1242,9 +1396,13 @@ def create_transformation(
 
     # Deliverable outputs and one backend-owned task per deliverable.
     deliverable_tasks: list[dict[str, Any]] = []
+    summary_lang_override = str((output_constraints or {}).get("summary_language") or "").strip().lower()
     for index, item in enumerate(resolved_list, start=1):
         definition = item.definition
         key = f"t{index}"
+        effective_config = dict(config)
+        if definition.id in SUMMARY_DELIVERABLE_IDS and summary_lang_override in SUMMARY_LANGUAGES:
+            effective_config["language"] = summary_lang_override
         output = TransformationOutput(
             id=new_id("out"),
             request_id=request.id,
@@ -1263,7 +1421,7 @@ def create_transformation(
         session.add(output)
         instruction = build_generation_instruction(
             definition,
-            config,
+            effective_config,
             format_map[definition.id],
             request_text=text,
             instructions=extra,
@@ -1294,11 +1452,15 @@ def create_transformation(
         focus=_clip(text, 500) or None,
         conversation_id=conversation_id,
         require_approval=False,
-        max_parallelism=min(int(settings.orchestrator_max_parallel_tasks), len(resolved_list)),
+        # Local inference on a single-GPU host is serialized by the Model Gateway
+        # scheduler (max_concurrent=1). Running deliverables sequentially avoids
+        # queued tasks burning their wall-clock timeout waiting for the active GPU task.
+        max_parallelism=1,
         idempotency_key=f"{request.id}:workflow",
         extra_constraints={
             "transformation_request_id": request.id,
             "deliverable_tasks": deliverable_tasks,
+            "output_constraints": output_constraints or {},
         },
         enforcer=enforcer,
     )
@@ -1607,6 +1769,12 @@ def finalize_request(request_id: str) -> None:
         allowed_ids, evidence_texts = _allowed_evidence(session, request.project_id, request.task_id, allowed_classes)
         store = get_store()
 
+        workflow_constraints = _loads(workflow.constraints_json, {})
+        wf_output_constraints = (
+            workflow_constraints.get("output_constraints")
+            if isinstance(workflow_constraints.get("output_constraints"), dict)
+            else {}
+        )
         tasks_by_key = {task.task_key: task for task in workflow.tasks}
         render_total_ms = 0.0
         validation_total_ms = 0.0
@@ -1762,12 +1930,17 @@ def finalize_request(request_id: str) -> None:
             repairs = repair_content_grounding(content, definition, allowed_ids, evidence_texts)
             if not isinstance(content.get("citations"), list):
                 content["citations"] = []
+            effective_config = dict(config)
+            summary_lang_override = str(wf_output_constraints.get("summary_language") or "").strip().lower()
+            if definition.id in SUMMARY_DELIVERABLE_IDS and summary_lang_override in SUMMARY_LANGUAGES:
+                effective_config["language"] = summary_lang_override
+
             # Content validation (deterministic; never trusts fluent model text).
             validation_started = time.perf_counter()
             validation = validate_content(
                 content,
                 definition,
-                config=config,
+                config=effective_config,
                 allowed_evidence_ids=allowed_ids,
                 evidence_text_by_id=evidence_texts,
             )
@@ -1807,9 +1980,10 @@ def finalize_request(request_id: str) -> None:
             content = inject_content_metadata(
                 content,
                 definition,
-                config,
+                effective_config,
                 request_id=request.id,
                 evidence_ids=validation.cited_evidence_ids,
+                output_constraints=wf_output_constraints,
             )
             canonical = json.dumps(content, ensure_ascii=False, sort_keys=True)
             content_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
@@ -1920,6 +2094,29 @@ def finalize_request(request_id: str) -> None:
                     "format": fmt,
                     "include_notes": bool(template.include_notes) if template else False,
                     "include_citations": True,
+                    "definition_id": definition.id,
+                    "request_text": request.request_text or "",
+                    "infographic_layout": str(
+                        wf_output_constraints.get("infographic_layout")
+                        or (content.get("metadata") or {}).get("infographic_layout")
+                        or ""
+                    ),
+                    "summary_layout": str(
+                        wf_output_constraints.get("summary_layout")
+                        or (content.get("metadata") or {}).get("summary_layout")
+                        or ""
+                    ),
+                    "summary_language": str(effective_config.get("language") or "en"),
+                    "communication_template": str(
+                        wf_output_constraints.get("communication_template")
+                        or (content.get("metadata") or {}).get("communication_template")
+                        or ""
+                    ),
+                    "post_layout": str(
+                        wf_output_constraints.get("post_layout")
+                        or (content.get("metadata") or {}).get("post_layout")
+                        or ""
+                    ),
                 }
                 render_started = time.perf_counter()
                 try:
@@ -2284,7 +2481,12 @@ def get_artifact(session: Session, artifact_id: str, enforcer: PolicyEnforcer) -
 
 
 def read_artifact_bytes(
-    session: Session, artifact: Artifact, enforcer: PolicyEnforcer, *, enforce_security: bool = True
+    session: Session,
+    artifact: Artifact,
+    enforcer: PolicyEnforcer,
+    *,
+    enforce_security: bool = True,
+    confirm_security: bool = False,
 ) -> bytes:
     enforcer.enforce(Action.FILE_READ, project_id=artifact.project_id)
     store = get_store()
@@ -2311,39 +2513,77 @@ def read_artifact_bytes(
             request_config = _loads(request.config_json, {})
             if isinstance(request_config, dict) and request_config.get("audience"):
                 expected_audience = audience_for_deliverable(str(request_config["audience"]))
+    from ..security.policy import Role
+
+    if enforcer.principal.role == Role.SUPERVISOR.value:
+        from ..auth import service as auth_service
+
+        assessment = auth_service.supervisor_security_assessment(
+            session, artifact, expected_audience=expected_audience
+        )
+        if assessment["needs_admin_review"] and not assessment["admin_approved"]:
+            raise DynamismError(
+                ErrorCode.FORBIDDEN,
+                403,
+                "Admin approval required",
+                "A security reason was detected on this output. Send it to an Admin for approval before generating/downloading.",
+            )
+        if not assessment["admin_approved"]:
+            classification = security_service.artifact_security_summary(artifact).get("classification")
+            if classification is not None:
+                enforcer.enforce_clearance(str(classification), project_id=artifact.project_id)
+        return data
+
     reason = security_service.release_block_reason(
         artifact,
         strict_incomplete=get_settings().security_block_on_incomplete,
         expected_audience=expected_audience,
     )
-    if reason == "blocked":
-        raise DynamismError(
-            ErrorCode.SECURITY_GATE_BLOCKED,
-            409,
-            "Artifact blocked by the security gate",
-            "This artefact failed a mandatory security check and cannot be released.",
-        )
-    if reason == "stale":
-        raise DynamismError(
-            ErrorCode.SECURITY_GATE_INCOMPLETE,
-            409,
-            "Artifact security decision is stale",
-            "This artefact changed after its security inspection. Revalidate it before release.",
-        )
-    if reason == "pending":
-        raise DynamismError(
-            ErrorCode.SECURITY_GATE_INCOMPLETE,
-            409,
-            "Artifact security state is unknown",
-            "This artefact has not passed output inspection. Release is blocked until it is inspected.",
-        )
-    if reason == "incomplete":
-        raise DynamismError(
-            ErrorCode.SECURITY_GATE_INCOMPLETE,
-            409,
-            "Artifact inspection is incomplete",
-            "The security policy blocks release until the whole file can be inspected.",
-        )
+    if not confirm_security:
+        if reason == "blocked":
+            raise DynamismError(
+                ErrorCode.SECURITY_GATE_BLOCKED,
+                409,
+                "Artifact blocked by the security gate",
+                "This artefact failed a mandatory security check and cannot be released.",
+            )
+        if reason == "stale":
+            raise DynamismError(
+                ErrorCode.SECURITY_GATE_INCOMPLETE,
+                409,
+                "Artifact security decision is stale",
+                "This artefact changed after its security inspection. Revalidate it before release.",
+            )
+        if reason == "pending":
+            raise DynamismError(
+                ErrorCode.SECURITY_GATE_INCOMPLETE,
+                409,
+                "Artifact security state is unknown",
+                "This artefact has not passed output inspection. Release is blocked until it is inspected.",
+            )
+        if reason == "incomplete":
+            raise DynamismError(
+                ErrorCode.SECURITY_GATE_INCOMPLETE,
+                409,
+                "Artifact inspection is incomplete",
+                "The security policy blocks release until the whole file can be inspected.",
+            )
+    else:
+        # Even when user confirms a security alert, enforce authorization & secret-block checks.
+        summary = security_service.artifact_security_summary(artifact)
+        if summary.get("checks"):
+            auth_failed = any(
+                c.get("name") in {"authorization", "project_isolation"} and c.get("status") == "failed"
+                for c in summary.get("checks") or []
+                if isinstance(c, dict)
+            )
+            if auth_failed:
+                raise DynamismError(
+                    ErrorCode.SECURITY_GATE_BLOCKED,
+                    409,
+                    "Artifact blocked by authorization policy",
+                    "This artefact cannot be released for this principal or project scope.",
+                )
     classification = security_service.artifact_security_summary(artifact).get("classification")
     if classification is not None:
         enforcer.enforce_clearance(str(classification), project_id=artifact.project_id)

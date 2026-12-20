@@ -984,6 +984,8 @@ def _render_new_version(
             "format": fmt,
             "include_notes": bool(template.include_notes) if template else False,
             "include_citations": True,
+            "definition_id": getattr(definition, "id", "") or str(content.get("definition_id") or ""),
+            "infographic_layout": str((content.get("metadata") or {}).get("infographic_layout") or ""),
         }
         if renderer is None:
             failures.append({"format": fmt, "code": "RENDER_FAILED", "detail": "No operational renderer."})
@@ -1306,6 +1308,7 @@ def approve_version(
     version_id: str,
     *,
     note: str = "",
+    acknowledge_security_alerts: bool = False,
     enforcer: PolicyEnforcer,
 ) -> dict[str, Any]:
     version, deliverable = _require_version(session, version_id, enforcer)
@@ -1323,8 +1326,29 @@ def approve_version(
         )
     output, artifacts = _output_and_artifacts(session, version)
     eligibility = _eligibility(session, version, deliverable, output, artifacts, enforcer)
-    if eligibility["blocking_reasons"]:
-        reasons = eligibility["blocking_reasons"]
+    reasons = list(eligibility["blocking_reasons"])
+    if acknowledge_security_alerts and reasons:
+        def _is_acknowledgable_blocker(item: str) -> bool:
+            lower = item.lower()
+            if any(
+                hard in lower
+                for hard in (
+                    "latest version",
+                    "already approved",
+                    "awaiting human review",
+                    "no generated artefacts",
+                    "clearance",
+                    "may not approve",
+                    "not authorised",
+                    "outside the principal",
+                    "credentials",
+                )
+            ):
+                return False
+            return any(token in lower for token in ("security gate", "inspection", "stale", "incomplete", "ceiling", "security"))
+
+        reasons = [item for item in reasons if not _is_acknowledgable_blocker(item)]
+    if reasons:
         if any("security gate" in item.lower() or "blocked" in item.lower() for item in reasons):
             code = ErrorCode.SECURITY_GATE_BLOCKED
         elif any("security" in item.lower() or "inspection" in item.lower() or "stale" in item.lower() for item in reasons):
@@ -1338,17 +1362,21 @@ def approve_version(
             " ".join(reasons),
         )
     review_session = _get_or_create_session(session, version)
+    effective_note = note
+    if acknowledge_security_alerts and eligibility["blocking_reasons"]:
+        ack_tag = "[Security alerts acknowledged by reviewer]"
+        effective_note = f"{note.strip()} {ack_tag}".strip()
     approval = ApprovalRecord(
         id=new_id("apr"),
         review_session_id=review_session.id,
         decision="approved",
         actor=enforcer.principal.id,
         version_hash=version.content_hash,
-        note=_clip(note, 1000),
+        note=_clip(effective_note, 1000),
         content_hash_at_approval=version.content_hash,
         approver_role=enforcer.principal.role,
         approver_clearance=enforcer.principal.clearance,
-        reason=_clip(note, 1000),
+        reason=_clip(effective_note, 1000),
         gates_snapshot_json=_dumps(_gates_snapshot(artifacts)),
         policy_version=str(security_service.artifact_security_summary(artifacts[0]).get("policy_version") or "10.0.0") if artifacts else "10.0.0",
     )
@@ -1502,6 +1530,16 @@ def revalidate_version(session: Session, version_id: str, enforcer: PolicyEnforc
                 "release_blocked": bool(summary.get("release_blocked")),
             }
         )
+    if version.status == APPROVAL_REVOKED:
+        approval_rows = _approval_rows(session, version)
+        latest_revoked = next((apr for apr, _ in approval_rows if apr.revoked_at is not None), None)
+        if (
+            latest_revoked is not None
+            and latest_revoked.revoked_reason == "Cited evidence classification changed to INTERNAL after approval."
+        ):
+            version.status = AWAITING_HUMAN_REVIEW
+            deliverable.status = AWAITING_HUMAN_REVIEW
+            session.flush()
     audit.record(
         session,
         action="review.revalidated",
@@ -1828,10 +1866,13 @@ def _approval_for_export(session: Session, version: DeliverableVersion, artifact
                 f"Cited evidence is missing or inactive: {', '.join(missing[:5])}",
                 "Cited evidence was deleted or is no longer active. Request and review a new version before export.",
             )
+        output_row, _ = _output_and_artifacts(session, version)
+        audience = _expected_audience(session, artifacts[0] if artifacts else None, output_row)
         evidence_class = "PUBLIC"
         for row in active_by_id.values():
-            if RANK.get(row.classification, 0) > RANK.get(evidence_class, 0):
-                evidence_class = row.classification
+            effective_class = security_service.effective_evidence_classification(row, audience)
+            if RANK.get(effective_class, 0) > RANK.get(evidence_class, 0):
+                evidence_class = effective_class
         gate_classes = [
             str(security_service.artifact_security_summary(item).get("classification") or "INTERNAL")
             for item in artifacts
@@ -1852,6 +1893,8 @@ def _validate_artifact_for_export(
     artifact: Artifact,
     output: TransformationOutput | None,
     enforcer: PolicyEnforcer,
+    *,
+    allow_acknowledged: bool = False,
 ) -> bytes:
     audience = _expected_audience(session, artifact, output)
     strict_incomplete = bool(get_settings().security_block_on_incomplete)
@@ -1859,25 +1902,40 @@ def _validate_artifact_for_export(
         artifact, strict_incomplete=strict_incomplete, expected_audience=audience
     )
     summary = security_service.artifact_security_summary(artifact)
-    if reason == "blocked" or artifact.security_status in {"FAIL", "BLOCKED"}:
-        raise ReviewError(
-            ErrorCode.SECURITY_GATE_BLOCKED,
-            409,
-            "Export blocked by the security gate",
-            f"{artifact.format}: the security gate blocked this artefact. {('; '.join(str(item) for item in (summary.get('blocking_reasons') or [])[:2]))}",
+    if not allow_acknowledged:
+        if reason == "blocked" or artifact.security_status in {"FAIL", "BLOCKED"}:
+            raise ReviewError(
+                ErrorCode.SECURITY_GATE_BLOCKED,
+                409,
+                "Export blocked by the security gate",
+                f"{artifact.format}: the security gate blocked this artefact. {('; '.join(str(item) for item in (summary.get('blocking_reasons') or [])[:2]))}",
+            )
+        if reason in {"pending", "stale", "incomplete"} or artifact.security_status in {"PENDING", "INCOMPLETE"}:
+            detail = {
+                "pending": "output inspection has not run",
+                "stale": "the security decision is stale and must be revalidated",
+                "incomplete": "output inspection is incomplete",
+            }.get(str(reason), "output inspection is incomplete")
+            raise ReviewError(
+                ErrorCode.SECURITY_GATE_INCOMPLETE,
+                409,
+                "Export requires a complete security inspection",
+                f"{artifact.format}: {detail}. Export is blocked until the whole file is inspected and passes.",
+            )
+    else:
+        auth_failed = any(
+            isinstance(c, dict)
+            and c.get("name") in {"authorization", "project_isolation"}
+            and c.get("status") == "failed"
+            for c in (summary.get("checks") or [])
         )
-    if reason in {"pending", "stale", "incomplete"} or artifact.security_status in {"PENDING", "INCOMPLETE"}:
-        detail = {
-            "pending": "output inspection has not run",
-            "stale": "the security decision is stale and must be revalidated",
-            "incomplete": "output inspection is incomplete",
-        }.get(str(reason), "output inspection is incomplete")
-        raise ReviewError(
-            ErrorCode.SECURITY_GATE_INCOMPLETE,
-            409,
-            "Export requires a complete security inspection",
-            f"{artifact.format}: {detail}. Export is blocked until the whole file is inspected and passes.",
-        )
+        if auth_failed:
+            raise ReviewError(
+                ErrorCode.SECURITY_GATE_BLOCKED,
+                409,
+                "Export blocked by authorization policy",
+                f"{artifact.format}: principal or project scope failed authorization.",
+            )
     if artifact.content_version_id not in (None, version.id):
         raise ReviewError(ErrorCode.CONFLICT, 409, "Artefact version mismatch", "The artefact does not belong to this content version.")
     # Verify the stored bytes match their recorded hash and were inspected at this hash.
@@ -1949,6 +2007,7 @@ def create_export(
     *,
     version_ids: list[str],
     formats: list[str] | None,
+    acknowledge_security_alerts: bool = False,
     enforcer: PolicyEnforcer,
 ) -> dict[str, Any]:
     enforcer.enforce(Action.RELEASE_APPROVE)
@@ -1993,7 +2052,9 @@ def create_export(
         if not selected:
             raise ReviewError(ErrorCode.VALIDATION_FAILED, 422, "No matching artefacts", "No artefacts match the requested formats.")
         for artifact in selected:
-            _validate_artifact_for_export(session, version, artifact, output, enforcer)
+            _validate_artifact_for_export(
+                session, version, artifact, output, enforcer, allow_acknowledged=acknowledge_security_alerts
+            )
             summary = security_service.artifact_security_summary(artifact)
             entry = {
                 "artifact_id": artifact.id,
@@ -2034,7 +2095,8 @@ def create_export(
         "project": {"id": project_id, "name": project.name if project else ""},
         "requested_by": enforcer.principal.id,
         "created_at": _iso(_now()),
-        "policy_note": "Only approved versions with a fresh passing security decision are exported. Approval binds to each content hash.",
+        "security_alerts_acknowledged": bool(acknowledge_security_alerts),
+        "policy_note": "Only approved versions with a fresh passing security decision (or explicitly acknowledged alerts) are exported. Approval binds to each content hash.",
         "entries": entries,
     }
     job = ExportJob(
@@ -2103,7 +2165,14 @@ def _job_entries(job: ExportJob) -> list[dict[str, Any]]:
     return [entry for entry in entries if isinstance(entry, dict)] if isinstance(entries, list) else []
 
 
-def _revalidate_export_entry(session: Session, job: ExportJob, entry: dict[str, Any], enforcer: PolicyEnforcer) -> tuple[DeliverableVersion, Artifact, bytes]:
+def _revalidate_export_entry(
+    session: Session,
+    job: ExportJob,
+    entry: dict[str, Any],
+    enforcer: PolicyEnforcer,
+    *,
+    confirm_security: bool = False,
+) -> tuple[DeliverableVersion, Artifact, bytes]:
     version = session.get(DeliverableVersion, str(entry.get("version_id") or ""))
     if version is None:
         raise ReviewError(ErrorCode.NOT_FOUND, 404, "Version not found", "The exported version no longer exists.")
@@ -2117,7 +2186,11 @@ def _revalidate_export_entry(session: Session, job: ExportJob, entry: dict[str, 
         raise ReviewError(ErrorCode.NOT_FOUND, 404, "Artefact not found", "The exported artefact no longer exists.")
     if artifact.id not in _loads(job.artifact_ids_json, []):
         raise ReviewError(ErrorCode.FORBIDDEN, 403, "Artefact not in export", "This artefact does not belong to the export job.")
-    data = _validate_artifact_for_export(session, version, artifact, output, enforcer)
+    manifest = _loads(job.manifest_json, {})
+    acknowledged = bool(confirm_security or (isinstance(manifest, dict) and manifest.get("security_alerts_acknowledged")))
+    data = _validate_artifact_for_export(
+        session, version, artifact, output, enforcer, allow_acknowledged=acknowledged
+    )
     if hashlib.sha256(data).hexdigest() != str(entry.get("sha256") or artifact.content_sha256):
         raise ReviewError(ErrorCode.INVALID_FILE_SIGNATURE, 409, "Export integrity check failed", "The artefact no longer matches the exported manifest hash.")
     return version, artifact, data

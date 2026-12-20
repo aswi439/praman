@@ -321,7 +321,8 @@ def test_invalid_configuration_and_deliverable_requests_are_rejected(client) -> 
             ({"deliverable_ids": ["writ.does_not_exist"]}, 404, "NOT_FOUND", "not in the approved catalogue"),
             ({"deliverable_ids": []}, 422, "VALIDATION_FAILED", "select one or more"),
             ({"deliverable_ids": ["writ.executive_brief"], "formats": {"writ.executive_brief": ["mp3"]}}, 422, "VALIDATION_FAILED", "not declared"),
-            ({"deliverable_ids": ["writ.executive_brief"], "config": {"language": "hi"}}, 422, "VALIDATION_FAILED", "not supported"),
+            ({"deliverable_ids": ["writ.technical_report"], "config": {"language": "hi"}}, 422, "VALIDATION_FAILED", "not supported"),
+            ({"deliverable_ids": ["writ.executive_brief"], "config": {"language": "fr"}}, 422, "VALIDATION_FAILED", "not supported"),
             ({"deliverable_ids": ["writ.executive_brief"], "config": {"tone": "SARCASTIC"}}, 422, "VALIDATION_FAILED", "Tone"),
             ({"deliverable_ids": ["vis.process_diagram"], "formats": {"vis.process_diagram": ["svg"]}, "config": {"style": "NARRATIVE"}}, 422, "VALIDATION_FAILED", "not supported"),
         ]

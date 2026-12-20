@@ -7,6 +7,7 @@ import logging
 import time
 from collections.abc import Awaitable, Callable
 
+import anyio
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -51,13 +52,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     install_error_handlers(app)
 
-    allowed_origins = {settings.web_origin, "http://localhost:3000"}
+    allowed_origins = {settings.web_origin, "http://localhost:3000", "http://localhost:3005"}
     app.add_middleware(
         CORSMiddleware,
         allow_origins=sorted(allowed_origins),
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-        allow_headers=["Content-Type", "Idempotency-Key", "X-CSRF-Token", "X-Dynamism-Token", "Last-Event-ID"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "Idempotency-Key",
+            "X-CSRF-Token",
+            "X-Dynamism-Token",
+            "X-Session-Token",
+            "Last-Event-ID",
+        ],
         expose_headers=["X-Request-Id"],
     )
 
@@ -126,13 +135,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "duration_ms": round(duration, 2),
             },
         )
-        if request.url.path not in SKIP_METRIC_PATHS:
-            record_request(request.method, request.url.path, response.status_code, duration, request_id)
+        if request.method != "OPTIONS" and request.url.path not in SKIP_METRIC_PATHS and not request.url.path.startswith("/api/v1/health/"):
+            with anyio.move_on_after(1.0):
+                await anyio.to_thread.run_sync(
+                    record_request,
+                    request.method,
+                    request.url.path,
+                    response.status_code,
+                    duration,
+                    request_id,
+                )
         return response
 
     from .api.v1 import (
         agents,
         assistant,
+        auth,
         conversions,
         deliverables,
         evaluations,
@@ -146,6 +164,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         rag,
         review,
         security,
+        supervisors,
         system,
         tasks,
         understanding,
@@ -155,6 +174,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     for router in (
         health.router,
+        auth.router,
+        supervisors.router,
         projects.router,
         tasks.router,
         uploads.router,

@@ -14,8 +14,10 @@ Follow the requested section ids and titles exactly, in order. Use the requested
 audience, tone, language, detail level, objective and style. Keep paragraphs readable:
 write complete sentences, not headings alone. Use structured blocks where the
 deliverable needs them: `table` for tabular data, `list` for key points, `key_values`
-for facts, `metrics` for measured values, `diagram` for named nodes and edges,
-`timeline` for dated events, and `chart` for numeric series. Put speaker notes only in
+for facts, `metrics` for measured values, `diagram` for layered workflow/architecture
+graphs (include `group` layer name, short `detail` per node, and directional `edges`
+connecting parent -> child nodes), `timeline` for chronological milestones (`when`,
+`label`, `detail`), and `chart` for numeric series. Put speaker notes only in
 `speaker_notes`. Mark inference with kind `ai_inference`, recommendations with
 `recommendation`, and direct source statements with `direct_observation` or
 `source_derived_claim`.

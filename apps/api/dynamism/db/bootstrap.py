@@ -9,5 +9,6 @@ from .session import seed_local_profile
 
 def ensure_database(settings: Settings) -> None:
     """Bring the database to head. Idempotent, safe to run at every start."""
-    upgrade_database(settings.effective_database_url)
-    seed_local_profile()
+    url = settings.effective_database_url
+    upgrade_database(url)
+    seed_local_profile(database_url=url)

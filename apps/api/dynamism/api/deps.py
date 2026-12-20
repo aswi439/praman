@@ -13,10 +13,14 @@ from ..context import get_settings
 from ..db.models import Project
 from ..db.session import session_scope
 from ..errors import DynamismError, ErrorCode
+from ..services.auth.service import SESSION_COOKIE_NAME, resolve_session_token
 from ..services.security.policy import (
+    ROLE_ACTIONS,
+    ROLE_CLEARANCE,
     PolicyEnforcer,
     Principal,
     PrincipalConfigError,
+    Role,
     bearer_token,
     local_principal,
     principal_from_token,
@@ -35,45 +39,77 @@ def db_session() -> Iterator[Session]:
         session.close()
 
 
-def policy(request: Request, session: Session = Depends(db_session)) -> PolicyEnforcer:
-    """Resolve the request principal and build the enforcer.
+def extract_session_token(request: Request) -> str | None:
+    cookie_token = request.cookies.get(SESSION_COOKIE_NAME)
+    if cookie_token and cookie_token.strip():
+        return cookie_token.strip()
+    header_token = request.headers.get("X-Session-Token")
+    if header_token and header_token.strip():
+        return header_token.strip()
+    auth_bearer = bearer_token(request.headers.get("Authorization"))
+    if auth_bearer:
+        return auth_bearer
+    return None
 
-    With no configured principal registry the local principal is used, as before. With
-    a registry, every request must present a valid bearer token; an unknown or missing
-    token is refused with 401 and never falls back to the local principal.
-    """
+
+def principal_from_account(account) -> Principal:  # type: ignore[no-untyped-def]
+    role = Role.ADMINISTRATOR.value if account.role == "admin" else Role.SUPERVISOR.value
+    return Principal(
+        id=account.id,
+        display_name=account.name,
+        is_local=True,
+        project_scope=None,
+        role=role,
+        tenant_id=None,
+        clearance=ROLE_CLEARANCE[role],
+        allowed_actions=ROLE_ACTIONS[role],
+        emp_id=account.emp_id,
+        user_id=account.user_id,
+    )
+
+
+def policy(request: Request, session: Session = Depends(db_session)) -> PolicyEnforcer:
+    """Resolve the request principal and build the enforcer."""
     return _policy_for(request, session)
 
 
 def _policy_for(request: Request, session: Session) -> PolicyEnforcer:
     raw_registry = getattr(get_settings(), "security_principals_json", None)
-    if not raw_registry:
-        return PolicyEnforcer(local_principal(), session=session)
-    try:
-        principal = principal_from_token(bearer_token(request.headers.get("Authorization")), raw_registry)
-    except PrincipalConfigError as exc:
-        raise DynamismError(
-            ErrorCode.UNAUTHORIZED,
-            401,
-            "Authentication unavailable",
-            "The principal registry is not valid; access is refused.",
-        ) from exc
-    if principal is None:
-        raise DynamismError(
-            ErrorCode.UNAUTHORIZED,
-            401,
-            "Authentication required",
-            "Send a valid bearer token for a configured principal.",
-        )
-    return PolicyEnforcer(_with_tenant_scope(session, principal), session=session)
+    if raw_registry:
+        try:
+            principal = principal_from_token(bearer_token(request.headers.get("Authorization")), raw_registry)
+        except PrincipalConfigError as exc:
+            raise DynamismError(
+                ErrorCode.UNAUTHORIZED,
+                401,
+                "Authentication unavailable",
+                "The principal registry is not valid; access is refused.",
+            ) from exc
+        if principal is None:
+            raise DynamismError(
+                ErrorCode.UNAUTHORIZED,
+                401,
+                "Authentication required",
+                "Send a valid bearer token for a configured principal.",
+            )
+        return PolicyEnforcer(_with_tenant_scope(session, principal), session=session)
+
+    session_token = extract_session_token(request)
+    if session_token:
+        account = resolve_session_token(session, session_token)
+        if account is None:
+            raise DynamismError(
+                ErrorCode.UNAUTHORIZED,
+                401,
+                "Session expired or invalid",
+                "Sign in again to continue.",
+            )
+        return PolicyEnforcer(principal_from_account(account), session=session)
+
+    return PolicyEnforcer(local_principal(), session=session)
 
 
 def _with_tenant_scope(session: Session, principal: Principal) -> Principal:
-    """Limit a tenant principal to that tenant's projects.
-
-    The tenant is the outer boundary; an explicit project list only narrows it further.
-    A tenant with no projects gets an empty scope, which denies every project resource.
-    """
     if not principal.tenant_id:
         return principal
     tenant_projects = frozenset(

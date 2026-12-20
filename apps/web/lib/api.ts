@@ -35,6 +35,7 @@ import type {
 } from "./review-types";
 import type { ConversionRecord } from "./types";
 import type {
+  AuthUser,
   Capabilities,
   Conversation,
   Health,
@@ -53,6 +54,8 @@ import type {
   SourceContent,
   SourceObservations,
   StoredFile,
+  SupervisorReviewDetail,
+  SupervisorReviewRequest,
   Task,
   TaskUnderstanding,
   UnderstandingObservation,
@@ -62,6 +65,32 @@ import type {
 
 export const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "") ?? "http://127.0.0.1:8000/api/v1";
+
+const SESSION_TOKEN_KEY = "dynamism.session.token";
+
+export function getSessionToken(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(SESSION_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setSessionToken(token: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (token) window.localStorage.setItem(SESSION_TOKEN_KEY, token);
+    else window.localStorage.removeItem(SESSION_TOKEN_KEY);
+  } catch {
+    // Ignore storage quota / blocked storage in private windows.
+  }
+}
+
+export function getSessionHeaders(): Record<string, string> {
+  const token = getSessionToken();
+  return token ? { "X-Session-Token": token } : {};
+}
 
 export class ApiError extends Error {
   status: number;
@@ -77,14 +106,21 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+type ApiRequestInit = RequestInit & { timeoutMs?: number };
+
+async function request<T>(path: string, init: ApiRequestInit = {}): Promise<T> {
+  const { timeoutMs = 20000, signal: callerSignal, ...fetchInit } = init;
+  const controller = !callerSignal && timeoutMs > 0 && typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
   let response: Response;
   try {
     response = await fetch(`${API_BASE}${path}`, {
-      ...init,
+      ...fetchInit,
+      signal: callerSignal ?? controller?.signal,
       headers: {
-        ...(init.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
-        ...init.headers,
+        ...(fetchInit.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
+        ...getSessionHeaders(),
+        ...fetchInit.headers,
       },
       credentials: "include",
       cache: "no-store",
@@ -95,6 +131,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       "API_UNREACHABLE",
       `Cannot reach the DYNAMISM API at ${API_BASE}. Start the API with scripts\\dev.ps1 or uvicorn.`,
     );
+  } finally {
+    if (timer !== null) clearTimeout(timer);
   }
   if (!response.ok) {
     let code = "INTERNAL_ERROR";
@@ -121,7 +159,11 @@ async function downloadExportFile(path: string): Promise<string> {
   const suffix = path.replace(/^\/api\/v1/, "");
   let response: Response;
   try {
-    response = await fetch(`${API_BASE}${suffix}`, { credentials: "include", cache: "no-store" });
+    response = await fetch(`${API_BASE}${suffix}`, {
+      headers: getSessionHeaders(),
+      credentials: "include",
+      cache: "no-store",
+    });
   } catch {
     throw new ApiError(
       0,
@@ -168,7 +210,7 @@ async function downloadExportFile(path: string): Promise<string> {
 }
 
 export const api = {
-  health: () => request<Health>("/health"),
+  health: () => request<Health>("/health", { timeoutMs: 4000 }),
   capabilities: () => request<Capabilities>("/system/capabilities"),
   registries: () => request<Registries>("/system/registries"),
   hardware: () => request<HardwareProfile>("/system/hardware"),
@@ -565,6 +607,7 @@ export const api = {
     style?: string;
     instructions?: string;
     exclusions?: string;
+    output_constraints?: Record<string, unknown>;
   }) =>
     request<TransformationRequest>("/transformations", {
       method: "POST",
@@ -661,10 +704,12 @@ export const api = {
     }),
   resolveReviewComment: (commentId: string) =>
     request<ReviewComment>(`/reviews/comments/${encodeURIComponent(commentId)}/resolve`, { method: "POST" }),
-  approveReview: (versionId: string, note = "") =>
+  approveReview: (versionId: string, note = "", acknowledgeSecurityAlerts = false) =>
     request<ReviewWorkspaceResponse>(`/reviews/${encodeURIComponent(versionId)}/approve`, {
       method: "POST",
-      body: JSON.stringify({ note }),
+      body: JSON.stringify(
+        acknowledgeSecurityAlerts ? { note, acknowledge_security_alerts: true } : { note },
+      ),
     }),
   rejectReview: (versionId: string, reason: string) =>
     request<ReviewWorkspaceResponse>(`/reviews/${encodeURIComponent(versionId)}/reject`, {
@@ -701,10 +746,14 @@ export const api = {
     }>(`/reviews/${encodeURIComponent(versionId)}/export-formats`),
   reviewActivity: (limit = 50) =>
     request<{ items: ActivityEntry[]; count: number; note?: string }>(`/reviews/activity?limit=${limit}`),
-  createExport: (versionIds: string[], formats?: string[]) =>
+  createExport: (versionIds: string[], formats?: string[], acknowledgeSecurityAlerts = false) =>
     request<ExportJob>("/exports", {
       method: "POST",
-      body: JSON.stringify({ version_ids: versionIds, formats: formats && formats.length > 0 ? formats : undefined }),
+      body: JSON.stringify({
+        version_ids: versionIds,
+        formats: formats && formats.length > 0 ? formats : undefined,
+        ...(acknowledgeSecurityAlerts ? { acknowledge_security_alerts: true } : {}),
+      }),
     }),
   listExports: (params: { project_id?: string; limit?: number } = {}) => {
     const query = new URLSearchParams();
@@ -807,6 +856,77 @@ export const api = {
   },
   securityEvents: (params: { limit?: number } = {}) =>
     request<Record<string, unknown>>(`/security/events?limit=${params.limit ?? 50}`),
+
+  authMe: () => request<{ authenticated: boolean; user: AuthUser | null }>("/auth/me", { timeoutMs: 4000 }),
+  authLogin: async (body: { user_id: string; password: string; expected_role?: "admin" | "supervisor" }) => {
+    const res = await request<{ authenticated: boolean; token: string; user: AuthUser }>("/auth/login", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    if (res.token) setSessionToken(res.token);
+    return res;
+  },
+  authLogout: async () => {
+    try {
+      await request<{ authenticated: boolean; user: null }>("/auth/logout", { method: "POST", timeoutMs: 2500 });
+    } finally {
+      setSessionToken(null);
+    }
+  },
+  listSupervisors: () => request<{ items: AuthUser[]; count: number }>("/supervisors"),
+  createSupervisor: (body: { name: string; emp_id: string; user_id: string; password: string }) =>
+    request<{ supervisor: AuthUser }>("/supervisors", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  updateSupervisor: (
+    supervisorId: string,
+    body: { name?: string; emp_id?: string; status?: "active" | "disabled"; password?: string },
+  ) =>
+    request<{ supervisor: AuthUser }>(`/supervisors/${encodeURIComponent(supervisorId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+  listSupervisorReviews: (params: {
+    status?: string;
+    supervisor_id?: string;
+    project_id?: string;
+    transformation_id?: string;
+    limit?: number;
+  } = {}) => {
+    const query = new URLSearchParams();
+    if (params.status) query.set("status", params.status);
+    if (params.supervisor_id) query.set("supervisor_id", params.supervisor_id);
+    if (params.project_id) query.set("project_id", params.project_id);
+    if (params.transformation_id) query.set("transformation_id", params.transformation_id);
+    if (params.limit) query.set("limit", String(params.limit));
+    const suffix = query.toString();
+    return request<{ items: SupervisorReviewRequest[]; count: number }>(
+      `/supervisor-reviews${suffix ? `?${suffix}` : ""}`,
+    );
+  },
+  createSupervisorReview: (body: {
+    transformation_id: string;
+    version_id?: string | null;
+    artifact_id?: string | null;
+    request_note?: string;
+  }) =>
+    request<{ request: SupervisorReviewRequest }>("/supervisor-reviews", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  getSupervisorReview: (requestId: string) =>
+    request<SupervisorReviewDetail>(`/supervisor-reviews/${encodeURIComponent(requestId)}`),
+  approveSupervisorReview: (requestId: string, note = "") =>
+    request<{ request: SupervisorReviewRequest }>(`/supervisor-reviews/${encodeURIComponent(requestId)}/approve`, {
+      method: "POST",
+      body: JSON.stringify({ note }),
+    }),
+  rejectSupervisorReview: (requestId: string, reason: string) =>
+    request<{ request: SupervisorReviewRequest }>(`/supervisor-reviews/${encodeURIComponent(requestId)}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
 };
 
 export type JsonObject = Record<string, unknown>;
@@ -855,7 +975,7 @@ export async function streamAssistantMessage(
 ): Promise<{ messageId: string; isMock: boolean }> {
   const response = await fetch(`${API_BASE}/assistant/conversations/${conversationId}/messages/stream`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getSessionHeaders() },
     body: JSON.stringify({ content }),
     credentials: "include",
   });

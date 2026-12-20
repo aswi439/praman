@@ -52,9 +52,12 @@ def _heartbeat(worker_id: str, state: str) -> None:
         log.warning("worker heartbeat deferred: database busy", extra={"worker_id": worker_id})
 
 
-def worker_health() -> dict[str, object]:
-    with transaction() as session:
+def worker_health(session=None) -> dict[str, object]:
+    if session is not None:
         row = session.get(AppConfig, HEARTBEAT_KEY)
+    else:
+        with transaction() as owned:
+            row = owned.get(AppConfig, HEARTBEAT_KEY)
     if row is None:
         return {"status": "unavailable", "detail": "No worker has run yet."}
     payload = json.loads(row.value_json or "{}")

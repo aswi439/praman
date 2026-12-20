@@ -179,8 +179,9 @@ def events(
     enforcer.enforce(Action.TASK_READ, project_id=task.project_id)
     last_event_id = request.headers.get("Last-Event-ID")
     after_seq = int(last_event_id) if last_event_id and last_event_id.isdigit() else after
-    # End the request transaction before the long-lived stream starts.
+    # End the request transaction and return the DB connection BEFORE the long-lived stream starts.
     session.commit()
+    session.close()
     return StreamingResponse(
         stream_events(task_id=task.id, after_seq=after_seq),
         media_type="text/event-stream",

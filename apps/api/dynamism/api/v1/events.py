@@ -32,9 +32,9 @@ def events(
         enforcer.enforce(Action.ASSISTANT_READ)
     last_event_id = request.headers.get("Last-Event-ID")
     after_seq = int(last_event_id) if last_event_id and last_event_id.isdigit() else after
-    # End the request transaction before the long-lived stream starts so it does not
-    # keep a SQLite write reservation open while streaming.
+    # End the request transaction and return the DB connection BEFORE the long-lived stream starts.
     session.commit()
+    session.close()
     return StreamingResponse(
         stream_events(task_id=task_id, conversation_id=conversation_id, after_seq=after_seq),
         media_type="text/event-stream",

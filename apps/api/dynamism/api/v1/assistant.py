@@ -161,6 +161,7 @@ def stream_message(
     user_record = begin_turn(session, conversation_id=conversation_id, user_message=body.content)
     history = history_for(session, conversation_id, exclude_message_id=user_record.id)
     session.commit()
+    session.close()
 
     provider_name = provider.name
     is_mock = bool(provider.is_mock)
@@ -556,8 +557,9 @@ def conversation_events(
     get_conversation(session, conversation_id)
     last_event_id = request.headers.get("Last-Event-ID")
     after_seq = int(last_event_id) if last_event_id and last_event_id.isdigit() else after
-    # End the request transaction before the long-lived stream starts.
+    # End the request transaction and return the DB connection BEFORE the long-lived stream starts.
     session.commit()
+    session.close()
     return StreamingResponse(
         stream_events(conversation_id=conversation_id, after_seq=after_seq, max_seconds=10),
         media_type="text/event-stream",

@@ -338,3 +338,45 @@ def test_capability_without_a_model_is_explicit(gateway) -> None:
     )
     assert denied.status_code == 503
     assert denied.json()["detail"]["code"] == "NO_CAPABLE_MODEL"
+
+
+def test_cancel_endpoint_marks_request_and_aborts_adapter(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DYNAMISM_ALLOW_MOCK_ADAPTER", "1")
+    registry = tmp_path / "registry.yaml"
+    registry.write_text(REGISTRY, encoding="utf-8")
+
+    class CancellableAdapter(MockAdapter):
+        def generate(self, model, messages, **kwargs):
+            cancel = kwargs.get("cancel")
+            deadline = time.monotonic() + 2.0
+            while time.monotonic() < deadline:
+                if callable(cancel) and cancel():
+                    raise AdapterError("CANCELLED", "Aborted on request.", retryable=False)
+                time.sleep(0.02)
+            return super().generate(model, messages, **kwargs)
+
+    app = create_app(
+        registry_path=registry,
+        state_path=tmp_path / "state.json",
+        adapters={"mock": CancellableAdapter()},
+        log_path=tmp_path / "requests.jsonl",
+    )
+    import threading
+
+    with TestClient(app) as client:
+        holder: dict[str, int] = {}
+
+        def _call() -> None:
+            resp = client.post("/v1/infer", json=payload(request_id="inf_cancel_me"))
+            holder["status"] = resp.status_code
+            holder["code"] = resp.json()["detail"]["code"]
+
+        worker = threading.Thread(target=_call)
+        worker.start()
+        time.sleep(0.15)
+        cancel_resp = client.post("/v1/requests/inf_cancel_me/cancel")
+        assert cancel_resp.status_code == 200
+        assert cancel_resp.json()["cancelled"] is True
+        worker.join(timeout=3.0)
+        assert not worker.is_alive()
+        assert holder == {"status": 408, "code": "CANCELLED"}

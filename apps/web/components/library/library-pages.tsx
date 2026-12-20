@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { ApiError, api } from "@/lib/api";
@@ -12,6 +13,7 @@ import { EmptyState, ErrorState, LoadingState, PageHeader } from "../empty-state
 import { ArrowRightIcon, DownloadIcon, FileIcon, PlusIcon } from "../icons";
 import { StatusBadge } from "../status-badge";
 import { useToast } from "../toast";
+import { FrostedFolderLookbook, type FolderSheet } from "../ui/frosted-folder-lookbook";
 import { UnderstandingPanel } from "../understanding/understanding-panel";
 
 interface SourceWithContext extends IngestionSource {
@@ -19,7 +21,58 @@ interface SourceWithContext extends IngestionSource {
   task_title?: string;
 }
 
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+function makeDocumentSheetPreview(source: SourceWithContext): string {
+  const fmt = escapeXml((source.detected_format ?? source.source_type ?? "DOC").toUpperCase().slice(0, 10));
+  const typeLabel = escapeXml(source.source_type.toUpperCase());
+  const status = escapeXml(source.ingestion_status);
+  const rawName = source.source_name || "Untitled document";
+  const line1 = escapeXml(rawName.slice(0, 24));
+  const line2 = escapeXml(rawName.length > 24 ? rawName.slice(24, 48) + (rawName.length > 48 ? "…" : "") : "");
+  const projectLabel = escapeXml((source.project_name ?? source.project_id).slice(0, 26));
+  const taskLabel = escapeXml((source.task_title ?? source.task_id).slice(0, 28));
+  const isOk = source.ingestion_status === "COMPLETED";
+  const isFail = source.ingestion_status === "FAILED";
+  const accent = isFail ? "#fb0000" : isOk ? "#15803d" : "#0a0a0a";
+
+  const svg = [
+    `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 408' width='300' height='408'>`,
+    `<rect width='300' height='408' fill='#ffffff'/>`,
+    `<rect x='0' y='0' width='300' height='8' fill='#0a0a0a'/>`,
+    `<rect x='22' y='26' width='78' height='24' rx='4' fill='#fb0000'/>`,
+    `<text x='61' y='42' text-anchor='middle' font-family='monospace' font-size='11' font-weight='700' fill='#ffffff'>${fmt}</text>`,
+    `<rect x='190' y='26' width='88' height='24' rx='4' fill='#f4f4f5' stroke='#d4d4d8'/>`,
+    `<text x='234' y='42' text-anchor='middle' font-family='monospace' font-size='10' font-weight='600' fill='${accent}'>${status}</text>`,
+    `<text x='22' y='82' font-family='monospace' font-size='10' fill='#71717a' letter-spacing='1.5'>${typeLabel} SOURCE</text>`,
+    `<text x='22' y='110' font-family='sans-serif' font-size='17' font-weight='800' fill='#0a0a0a'>${line1}</text>`,
+    line2 ? `<text x='22' y='132' font-family='sans-serif' font-size='17' font-weight='800' fill='#0a0a0a'>${line2}</text>` : ``,
+    `<line x1='22' y1='154' x2='278' y2='154' stroke='#e4e4e7' stroke-width='1.5'/>`,
+    `<rect x='22' y='174' width='224' height='9' rx='3' fill='#e4e4e7'/>`,
+    `<rect x='22' y='194' width='256' height='7' rx='3' fill='#f4f4f5'/>`,
+    `<rect x='22' y='210' width='238' height='7' rx='3' fill='#f4f4f5'/>`,
+    `<rect x='22' y='226' width='196' height='7' rx='3' fill='#f4f4f5'/>`,
+    `<rect x='22' y='252' width='256' height='7' rx='3' fill='#f4f4f5'/>`,
+    `<rect x='22' y='268' width='212' height='7' rx='3' fill='#f4f4f5'/>`,
+    `<rect x='22' y='284' width='160' height='7' rx='3' fill='#f4f4f5'/>`,
+    `<rect x='22' y='322' width='256' height='58' rx='8' fill='#fafafa' stroke='#e4e4e7'/>`,
+    `<text x='34' y='344' font-family='monospace' font-size='9.5' fill='#71717a'>PROJECT</text>`,
+    `<text x='34' y='360' font-family='sans-serif' font-size='12' font-weight='700' fill='#0a0a0a'>${projectLabel}</text>`,
+    `<text x='34' y='374' font-family='monospace' font-size='9.5' fill='#52525b'>${taskLabel}</text>`,
+    `</svg>`,
+  ].join("");
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
 export function DocumentsLibrary() {
+  const router = useRouter();
   const [sources, setSources] = useState<SourceWithContext[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -79,7 +132,7 @@ export function DocumentsLibrary() {
         description="All source documents collected from task inputs: files, URLs and pasted text."
         actions={<Link href="/transformations/new" className="btn-primary"><PlusIcon size={15} /> Add a document</Link>}
       />
-      <div className="flex flex-col gap-2 rounded-card border border-subtle bg-white p-3 sm:flex-row">
+      <div className="flex flex-col gap-2 rounded-2xl border border-[#d4d4d8] bg-white p-3 sm:flex-row">
         <input className="field mt-0 flex-1" placeholder="Search documents…" value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Search documents" />
         <select className="field mt-0 sm:w-[150px]" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)} aria-label="Filter by source type">
           <option value="">All types</option>
@@ -98,25 +151,92 @@ export function DocumentsLibrary() {
         <EmptyState title="No documents found" description="Upload a file, add a URL or paste text in Create. Sources appear here after they are registered." />
       ) : null}
       {!loading && filtered.length > 0 ? (
-        <ul className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
-          {filtered.map((source) => (
-            <li key={source.id}>
-              <Link href={`/documents/${source.id}`} className="panel block !p-4 transition-colors hover:border-[#c9e3ff]">
-                <div className="flex items-start justify-between gap-2">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#edf6ff] text-[#3f7fbf]"><FileIcon size={15} /></span>
-                  <StatusBadge status={source.ingestion_status} />
-                </div>
-                <p className="mt-2.5 truncate text-[13px] font-semibold text-primary">{source.source_name}</p>
-                <p className="mt-0.5 text-[11px] text-tertiary">
-                  {source.source_type} · {source.detected_format ?? "unknown"} · {source.file_size ? formatBytes(source.file_size) : "no size"}
-                </p>
-                <p className="mt-1.5 truncate text-[11px] text-secondary">
-                  {source.project_name ?? source.project_id} / {source.task_title ?? source.task_id}
-                </p>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <div className="relative overflow-hidden rounded-2xl border border-[#d4d4d8] bg-white px-5 pb-10 pt-10 shadow-panel sm:px-8">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 text-[#0a0a0a] opacity-[0.07]"
+            style={{
+              backgroundImage: "radial-gradient(currentColor 1px, transparent 1.3px)",
+              backgroundSize: "22px 22px",
+            }}
+          />
+          <ul className="relative grid grid-cols-1 items-start justify-items-center gap-x-8 gap-y-12 md:grid-cols-2 xl:grid-cols-3">
+            {filtered.map((source, idx) => {
+              const FOLDER_TINTS = [
+                "#62c8d4", // cyan frost
+                "#fb0000", // electric red
+                "#3b82f6", // cobalt blue
+                "#10b981", // emerald
+                "#f59e0b", // amber gold
+                "#8b5cf6", // violet
+                "#f43f5e", // coral rose
+              ];
+              const formatLabel = (source.detected_format ?? source.source_type).toUpperCase();
+              const sheets: FolderSheet[] = [
+                {
+                  image: makeDocumentSheetPreview(source),
+                  alt: `${source.source_name} preview`,
+                  code: formatLabel,
+                  title: source.source_name,
+                  detail: `${source.file_size ? formatBytes(source.file_size) : source.source_type} · ${source.task_title ?? source.task_id}`,
+                  onSelect: () => router.push(`/documents/${source.id}`),
+                },
+              ];
+
+              return (
+                <li key={source.id} className="flex w-full max-w-[340px] flex-col items-center">
+                  <FrostedFolderLookbook
+                    title={source.source_name}
+                    subtitle={source.project_name ?? source.project_id}
+                    line={`${formatLabel} · ${source.file_size ? formatBytes(source.file_size) : source.source_type}`}
+                    footer={source.source_type.toUpperCase()}
+                    wordmark="DYNAMISM"
+                    sheets={sheets}
+                    openLabel="Open file"
+                    closeLabel="Close file"
+                    tint={FOLDER_TINTS[idx % FOLDER_TINTS.length]}
+                    paper="#ffffff"
+                    background="transparent"
+                    stageTone="light"
+                    height="320px"
+                  />
+                  <div className="mt-3 flex w-full items-start justify-between gap-3 border-t border-[#e4e4e7] pt-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <Link
+                          href={`/documents/${source.id}`}
+                          className="block truncate text-[13.5px] font-bold text-[#0a0a0a] transition-colors hover:text-[#fb0000]"
+                          title={source.source_name}
+                        >
+                          {source.source_name}
+                        </Link>
+                      </div>
+                      <p className="mt-0.5 truncate font-mono text-[10.5px] text-[#52525b]">
+                        {source.source_type} · {source.detected_format ?? "unknown"} ·{" "}
+                        {source.file_size ? formatBytes(source.file_size) : "no size"}
+                      </p>
+                      <p className="mt-0.5 truncate text-[11px] text-[#71717a]">
+                        {source.project_name ?? source.project_id} / {source.task_title ?? source.task_id}
+                      </p>
+                      <div className="mt-2">
+                        <StatusBadge status={source.ingestion_status} />
+                      </div>
+                    </div>
+                    <Link
+                      href={`/documents/${source.id}`}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#d4d4d8] bg-white px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-[#0a0a0a] transition-colors hover:border-[#0a0a0a] hover:bg-[#0a0a0a] hover:text-white"
+                    >
+                      Open <ArrowRightIcon size={11} />
+                    </Link>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="relative mt-10 text-center font-mono text-[11px] uppercase tracking-[0.18em] text-[#71717a]">
+            Hover to inspect · Click folder to preview · Open to view extracted content
+          </p>
+        </div>
       ) : null}
     </div>
   );
@@ -172,7 +292,7 @@ export function DocumentDetail({ id }: { id: string }) {
                 <p className="mt-1 text-[11.5px] text-tertiary">
                   {content.word_count} words · {content.char_count} characters · method {content.extraction_method}
                 </p>
-                <pre className="mt-3 max-h-[400px] overflow-auto whitespace-pre-wrap break-words rounded-xl border border-subtle bg-[#fafcff] p-4 font-sans text-[13px] leading-relaxed text-primary">
+                <pre className="mt-3 max-h-[400px] overflow-auto whitespace-pre-wrap break-words rounded-xl border border-subtle bg-[#fafafa] p-4 font-sans text-[13px] leading-relaxed text-primary">
                   {content.text}
                 </pre>
                 {content.segments.length > 0 ? (
@@ -227,7 +347,7 @@ export function DocumentDetail({ id }: { id: string }) {
             </dl>
             {source.error_detail ? <p className="mt-3 rounded-lg bg-[#fff1f2] px-3 py-2 text-[12px] text-[#a8434e]">{source.error_detail}</p> : null}
             {source.submitted_url ? (
-              <p className="mt-3 break-all rounded-lg bg-[#f5f9ff] px-3 py-2 font-mono text-[11px] text-secondary">{source.submitted_url}</p>
+              <p className="mt-3 break-all rounded-lg bg-[#fafafa] px-3 py-2 font-mono text-[11px] text-secondary">{source.submitted_url}</p>
             ) : null}
           </section>
           <section className="panel">
@@ -298,8 +418,8 @@ export function DeliverableDetail({ id }: { id: string }) {
             ) : (
               <ol className="mt-3 space-y-2">
                 {entry.sections.map((section, index) => (
-                  <li key={section.id} className="flex items-start gap-2.5 rounded-xl border border-subtle bg-[#fafcff] px-3 py-2.5">
-                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#edf6ff] text-[10.5px] font-semibold text-[#3f7fbf]">{index + 1}</span>
+                  <li key={section.id} className="flex items-start gap-2.5 rounded-xl border border-subtle bg-[#fafafa] px-3 py-2.5">
+                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#f4f4f5] text-[10.5px] font-semibold text-[#fb0000]">{index + 1}</span>
                     <span>
                       <span className="block text-[12.5px] font-semibold text-primary">{section.title}</span>
                       <span className="mt-0.5 block text-[11px] text-tertiary">
@@ -326,7 +446,7 @@ export function DeliverableDetail({ id }: { id: string }) {
             <p className="mt-3 text-[11px] text-tertiary">Supported formats</p>
             <div className="mt-1.5 flex flex-wrap gap-1.5">
               {entry.supported_formats.map((format) => (
-                <span key={format} className="rounded-full border border-[#d9ecff] bg-[#edf6ff] px-2.5 py-0.5 text-[11px] font-medium text-[#2c5f94]">{format}</span>
+                <span key={format} className="rounded-full border border-[#e4e4e7] bg-[#f4f4f5] px-2.5 py-0.5 text-[11px] font-medium text-[#0a0a0a]">{format}</span>
               ))}
             </div>
             <p className="mt-3 text-[11px] text-tertiary">Audience</p>
@@ -372,7 +492,7 @@ export function TemplatesCatalogView() {
           {meta.templates.map((template) => {
             const bound = list.filter((item) => String(item.workflow?.template ?? "") === template.id);
             return (
-              <Link key={template.id} href={`/templates/${encodeURIComponent(template.id)}`} className="panel !p-4 transition-colors hover:border-[#c9e3ff] hover:bg-[#fafcff]">
+              <Link key={template.id} href={`/templates/${encodeURIComponent(template.id)}`} className="panel !p-4 transition-colors hover:border-[#d4d4d8] hover:bg-[#fafafa]">
                 <div className="flex items-start justify-between gap-2">
                   <p className="text-[13.5px] font-semibold text-primary">{template.id}</p>
                   <span className="rounded-full border border-subtle px-2 py-0.5 text-[10.5px] font-medium text-secondary">v{template.version}</span>
@@ -428,7 +548,7 @@ export function TemplateDetail({ id }: { id: string }) {
             <ul className="mt-3 grid gap-2 sm:grid-cols-2">
               {bound.slice(0, 40).map((item) => (
                 <li key={item.id}>
-                  <Link href={`/deliverables/${encodeURIComponent(item.id)}`} className="block rounded-xl border border-subtle bg-[#fafcff] px-3 py-2.5 hover:border-[#c9e3ff]">
+                  <Link href={`/deliverables/${encodeURIComponent(item.id)}`} className="block rounded-xl border border-subtle bg-[#fafafa] px-3 py-2.5 hover:border-[#d4d4d8]">
                     <span className="block text-[12.5px] font-semibold text-primary">{item.name}</span>
                     <span className="mt-0.5 block text-[11px] text-tertiary">{item.family_label} · {item.selectable ? "selectable" : "not selectable"}</span>
                   </Link>
@@ -460,6 +580,7 @@ export function OutputDetail({ id }: { id: string }) {
   const [preview, setPreview] = useState<ArtifactPreview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [downloadAlert, setDownloadAlert] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -478,11 +599,21 @@ export function OutputDetail({ id }: { id: string }) {
 
   useEffect(() => { void load(); }, [load]);
 
-  const download = async () => {
+  const download = async (confirmSecurity = false) => {
     try {
-      await api.downloadExportFile(`/api/v1/artifacts/${id}/download`);
+      const qs = confirmSecurity ? "?confirm_security=1" : "";
+      await api.downloadExportFile(`/api/v1/artifacts/${id}/download${qs}`);
+      setDownloadAlert(null);
       notify("Downloaded a review copy.", "success");
     } catch (cause) {
+      if (
+        !confirmSecurity &&
+        cause instanceof ApiError &&
+        (cause.code === "SECURITY_GATE_INCOMPLETE" || cause.code === "SECURITY_GATE_BLOCKED" || cause.status === 409)
+      ) {
+        setDownloadAlert(cause.message);
+        return;
+      }
       notify(cause instanceof ApiError ? cause.message : "Download failed.", "danger");
     }
   };
@@ -505,12 +636,28 @@ export function OutputDetail({ id }: { id: string }) {
           </>
         }
       />
+      {downloadAlert ? (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-[#fde68a] bg-[#fffbeb] px-4 py-3 text-[13px] text-[#92400e]">
+          <div>
+            <p className="font-semibold">Security Alert</p>
+            <p className="mt-0.5 text-[12px]">{downloadAlert}</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button type="button" className="btn-primary !py-1.5 text-xs" onClick={() => void download(true)}>
+              Confirm &amp; Download
+            </button>
+            <button type="button" className="btn-secondary !py-1.5 text-xs" onClick={() => setDownloadAlert(null)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : null}
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <section className="panel">
           <h2 className="panel-title">Preview</h2>
           {preview ? (
             preview.preview_available ? (
-              <pre className="mt-3 max-h-[520px] overflow-auto whitespace-pre-wrap break-words rounded-xl border border-subtle bg-[#fafcff] p-4 font-sans text-[13px] leading-relaxed text-primary">
+              <pre className="mt-3 max-h-[520px] overflow-auto whitespace-pre-wrap break-words rounded-xl border border-subtle bg-[#fafafa] p-4 font-sans text-[13px] leading-relaxed text-primary">
                 {preview.preview_text}
               </pre>
             ) : (
@@ -539,7 +686,7 @@ export function OutputDetail({ id }: { id: string }) {
               <span className={`chip ${artifact.validation?.valid === false ? "bg-[#fff1f2] text-[#a8434e]" : "bg-[#eaf7f1] text-[#2c9972]"}`}>
                 {artifact.validation?.valid === false ? "Validation failed" : "Validation passed"}
               </span>
-              <span className="chip bg-[#edf6ff] text-[#2c5f94]">Security: {artifact.security?.outcome ?? artifact.security_status ?? "pending"}</span>
+              <span className="chip bg-[#f4f4f5] text-[#0a0a0a]">Security: {artifact.security?.outcome ?? artifact.security_status ?? "pending"}</span>
               {artifact.security?.release_blocked ? <span className="chip bg-[#fff1f2] text-[#a8434e]">Release blocked</span> : null}
             </div>
             {Array.isArray(artifact.validation?.errors) && artifact.validation.errors.length > 0 ? (

@@ -5,11 +5,10 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { ApiError, api } from "@/lib/api";
-import { formatBytes, formatDateTime, statusTone } from "@/lib/format";
+import { formatBytes, formatDateTime } from "@/lib/format";
 import type {
   CompareResult,
   ExportJob,
-  ReviewContentBlock,
   ReviewContentSection,
   ReviewWorkspaceResponse,
 } from "@/lib/review-types";
@@ -18,6 +17,7 @@ import { reviewStatusLabel } from "@/lib/review-types";
 import { EmptyState, PageHeader } from "@/components/empty-state";
 import { StatusBadge } from "@/components/status-badge";
 import { useToast } from "@/components/toast";
+import { ContentPreview, isAcknowledgeableSecurityReason, ReviewStatusChip } from "./content-preview";
 
 type TabId = "content" | "evidence" | "security" | "comments" | "versions" | "export";
 
@@ -29,198 +29,6 @@ const TABS: { id: TabId; label: string }[] = [
   { id: "versions", label: "Versions & compare" },
   { id: "export", label: "Export" },
 ];
-
-function ReviewStatusChip({ status }: { status: string }) {
-  const tone = statusTone(status);
-  const tones: Record<string, string> = {
-    success: "bg-[color-mix(in_srgb,var(--success)_12%,transparent)] text-[var(--success)]",
-    info: "bg-[color-mix(in_srgb,var(--info)_12%,transparent)] text-[var(--info)]",
-    warning: "bg-[color-mix(in_srgb,var(--warning)_14%,transparent)] text-[var(--warning)]",
-    danger: "bg-[color-mix(in_srgb,var(--danger)_12%,transparent)] text-[var(--danger)]",
-    neutral: "bg-[var(--bg-canvas)] text-secondary border border-subtle",
-  };
-  return (
-    <span className={`chip ${tones[tone]}`} data-tone={tone}>
-      <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" />
-      {reviewStatusLabel(status)}
-    </span>
-  );
-}
-
-function BlockView({ block }: { block: ReviewContentBlock }) {
-  const kind = block.type;
-  if (kind === "table" && Array.isArray(block.columns)) {
-    const rows = (block.rows ?? []).filter(Array.isArray);
-    return (
-      <div className="mt-2 overflow-x-auto">
-        <table className="min-w-full border-collapse text-left text-xs">
-          <thead>
-            <tr>
-              {block.columns.map((column, index) => (
-                <th key={index} className="border border-subtle bg-[var(--bg-canvas)] px-2 py-1.5 font-semibold text-primary">
-                  {column}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row, rowIndex) => (
-              <tr key={rowIndex}>
-                {(row as unknown[]).map((cell, cellIndex) => (
-                  <td key={cellIndex} className="border border-subtle px-2 py-1.5 text-secondary">
-                    {String(cell ?? "")}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    );
-  }
-  if ((kind === "list" || kind === "checklist" || kind === "steps") && Array.isArray(block.items)) {
-    const ListTag = kind === "steps" ? "ol" : "ul";
-    return (
-      <ListTag className={`mt-2 space-y-1 pl-5 text-sm text-secondary ${kind === "steps" ? "list-decimal" : "list-disc"}`}>
-        {block.items.map((item, index) => (
-          <li key={index}>
-            {typeof item === "object" && item !== null
-              ? String(item.text ?? item.value ?? "")
-              : String(item)}
-          </li>
-        ))}
-      </ListTag>
-    );
-  }
-  if (kind === "key_values" && Array.isArray(block.items)) {
-    return (
-      <dl className="mt-2 grid gap-1 text-sm">
-        {block.items.map((item, index) => {
-          const entry = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
-          return (
-            <div key={index} className="flex flex-wrap gap-2 border-b border-subtle py-1">
-              <dt className="font-medium text-primary">{String(entry.key ?? "")}</dt>
-              <dd className="text-secondary">{String(entry.value ?? "")}</dd>
-            </div>
-          );
-        })}
-      </dl>
-    );
-  }
-  if (kind === "metrics" && Array.isArray(block.items)) {
-    return (
-      <div className="mt-2 grid gap-2 sm:grid-cols-3">
-        {block.items.map((item, index) => {
-          const entry = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
-          return (
-            <div key={index} className="rounded-card border border-subtle bg-[var(--bg-canvas)] p-3">
-              <p className="text-[11px] text-tertiary">{String(entry.label ?? "")}</p>
-              <p className="text-lg font-semibold text-primary">
-                {String(entry.value ?? "")} {entry.unit ? String(entry.unit) : ""}
-              </p>
-            </div>
-          );
-        })}
-      </div>
-    );
-  }
-  if (kind === "diagram" && Array.isArray(block.nodes)) {
-    return (
-      <div className="mt-2 space-y-1 rounded-card border border-subtle bg-[var(--bg-canvas)] p-3 text-xs text-secondary">
-        {block.nodes.map((node, index) => (
-          <span key={index} className="mr-2 inline-flex rounded-chip border border-subtle bg-surface px-2 py-1">
-            {node.label ?? node.id}
-          </span>
-        ))}
-        {(block.edges ?? []).map((edge, index) => (
-          <p key={index} className="text-[11px] text-tertiary">
-            {edge.from} → {edge.to} {edge.label ? `(${edge.label})` : ""}
-          </p>
-        ))}
-      </div>
-    );
-  }
-  if (kind === "timeline" && Array.isArray(block.events)) {
-    return (
-      <ul className="mt-2 space-y-1 border-l-2 border-[var(--accent)] pl-3 text-sm text-secondary">
-        {block.events.map((event, index) => (
-          <li key={index}>
-            <span className="font-medium text-primary">{event.when}</span> {event.label}
-            {event.detail ? <span className="text-tertiary"> — {event.detail}</span> : null}
-          </li>
-        ))}
-      </ul>
-    );
-  }
-  if (kind === "chart" && Array.isArray(block.labels)) {
-    return (
-      <div className="mt-2 space-y-1 text-xs text-secondary">
-        {block.labels.map((label, index) => (
-          <div key={index} className="flex items-center gap-2">
-            <span className="w-28 truncate">{label}</span>
-            <span className="h-2 rounded-full bg-[var(--accent)]" style={{ width: `${Math.min(100, Math.max(4, Number((block.values ?? [])[index] ?? 0) * 4))}%` }} />
-            <span className="tabular-nums">{String((block.values ?? [])[index] ?? "")}</span>
-          </div>
-        ))}
-      </div>
-    );
-  }
-  if (kind === "quote" || kind === "code") {
-    return (
-      <pre className="mt-2 whitespace-pre-wrap rounded-card border border-subtle bg-[var(--bg-canvas)] p-3 text-xs text-secondary">
-        {block.text}
-      </pre>
-    );
-  }
-  return <p className="mt-2 text-sm leading-relaxed text-secondary">{String(block.text ?? "")}</p>;
-}
-
-function ContentPreview({ content }: { content: ReviewWorkspaceResponse["version"]["content"] }) {
-  const sections = Array.isArray(content.sections) ? (content.sections as ReviewContentSection[]) : [];
-  return (
-    <article className="space-y-4">
-      <header>
-        <h2 className="text-xl font-semibold text-primary">{content.title || "Untitled deliverable"}</h2>
-        {content.subtitle ? <p className="mt-1 text-sm text-secondary">{content.subtitle}</p> : null}
-      </header>
-      {sections.length === 0 ? (
-        <p className="text-sm text-tertiary">This content version has no sections.</p>
-      ) : (
-        sections.map((section, index) => (
-          <section key={section.id || index} className="rounded-card border border-subtle p-3">
-            <h3 className="text-sm font-semibold text-primary">{section.title || section.id || `Section ${index + 1}`}</h3>
-            {(section.blocks ?? []).map((block, blockIndex) => (
-              <BlockView key={blockIndex} block={block} />
-            ))}
-            {section.speaker_notes ? (
-              <p className="mt-2 rounded-control bg-[var(--bg-canvas)] p-2 text-xs text-tertiary">Notes: {section.speaker_notes}</p>
-            ) : null}
-          </section>
-        ))
-      )}
-      {Array.isArray(content.citations) && content.citations.length > 0 ? (
-        <section className="rounded-card border border-subtle p-3">
-          <h3 className="text-sm font-semibold text-primary">Evidence references</h3>
-          <ul className="mt-2 list-decimal space-y-1 pl-5 text-xs text-secondary">
-            {content.citations.map((citation, index) => (
-              <li key={index}>{String(citation.evidence_id ?? citation.id ?? JSON.stringify(citation))}</li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-      {Array.isArray(content.gaps) && content.gaps.length > 0 ? (
-        <section className="rounded-card border border-subtle p-3">
-          <h3 className="text-sm font-semibold text-primary">Gaps and limitations</h3>
-          <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-secondary">
-            {content.gaps.map((gap, index) => (
-              <li key={index}>{String(gap.section ?? "")}: {String(gap.reason ?? "")}</li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-    </article>
-  );
-}
 
 export function ReviewWorkspace({ versionId }: { versionId: string }) {
   const router = useRouter();
@@ -252,6 +60,8 @@ export function ReviewWorkspace({ versionId }: { versionId: string }) {
   const [comparison, setComparison] = useState<CompareResult | null>(null);
 
   const [selectedFormats, setSelectedFormats] = useState<Record<string, boolean>>({});
+  const [ackApproveAlerts, setAckApproveAlerts] = useState(false);
+  const [ackExportAlerts, setAckExportAlerts] = useState(false);
   const [exportJob, setExportJob] = useState<ExportJob | null>(null);
   const [exportHistory, setExportHistory] = useState<ExportJob[]>([]);
   const [downloading, setDownloading] = useState<string | null>(null);
@@ -363,9 +173,12 @@ export function ReviewWorkspace({ versionId }: { versionId: string }) {
 
   const approve = () =>
     run(async () => {
-      const result = await api.approveReview(version.id, approveNote.trim());
+      const result = ackApproveAlerts
+        ? await api.approveReview(version.id, approveNote.trim(), true)
+        : await api.approveReview(version.id, approveNote.trim());
       setWorkspace(result);
       setApproveNote("");
+      setAckApproveAlerts(false);
       notify("Version approved. Approval is bound to this exact content hash.", "success");
     });
 
@@ -445,12 +258,18 @@ export function ReviewWorkspace({ versionId }: { versionId: string }) {
 
   const createExport = () =>
     run(async () => {
-      const formats = artifactFormats.filter((format) => selectedFormats[format] && !artifactFormatStatus[format]?.blocked);
+      const formats = artifactFormats.filter(
+        (format) => selectedFormats[format] && (!artifactFormatStatus[format]?.blocked || ackExportAlerts),
+      );
       if (formats.length === 0) {
         setActionError("Select at least one exportable format.");
         return;
       }
-      const job = await api.createExport([version.id], formats);
+      const hasAlertedFormats = formats.some((format) => artifactFormatStatus[format]?.blocked);
+      const job =
+        ackExportAlerts || hasAlertedFormats
+          ? await api.createExport([version.id], formats, true)
+          : await api.createExport([version.id], formats);
       setExportJob(job);
       setExportHistory((current) => [job, ...current.filter((item) => item.id !== job.id)]);
       notify("Export package ready. Downloads are saved by your browser.", "success");
@@ -484,7 +303,26 @@ export function ReviewWorkspace({ versionId }: { versionId: string }) {
 
   const blockingReasons = eligibility.blocking_reasons;
   const exportBlockingReasons = workspace.export_eligibility?.blocking_reasons ?? [];
-  const exportEligible = permissions.export && Boolean(workspace.export_eligibility?.can_export);
+  const canAcknowledgeApproveAlerts =
+    !permissions.approve &&
+    version.is_latest &&
+    version.status === "AWAITING_HUMAN_REVIEW" &&
+    permissions.reject &&
+    blockingReasons.length > 0 &&
+    blockingReasons.every(isAcknowledgeableSecurityReason);
+  const canApproveWithAlert = permissions.approve || (canAcknowledgeApproveAlerts && ackApproveAlerts);
+
+  const isApprovedForExport =
+    version.is_latest &&
+    Boolean(workspace.current_approval) &&
+    ["APPROVED", "EXPORT_READY", "DOWNLOADED"].includes(version.status);
+  const hasAnyAlertedExportFormat = artifactFormats.some((format) => artifactFormatStatus[format]?.blocked);
+  const canAcknowledgeExportAlerts =
+    isApprovedForExport &&
+    (exportBlockingReasons.length === 0 || exportBlockingReasons.every(isAcknowledgeableSecurityReason));
+  const exportEligible =
+    (permissions.export && Boolean(workspace.export_eligibility?.can_export)) ||
+    (canAcknowledgeExportAlerts && ackExportAlerts);
 
   return (
     <div className="space-y-4">
@@ -1039,13 +877,52 @@ export function ReviewWorkspace({ versionId }: { versionId: string }) {
                     Only approved versions pass the export gate. The backend checks the approval hash and the security decision again before every download.
                   </p>
                 </div>
+                {hasAnyAlertedExportFormat && canAcknowledgeExportAlerts ? (
+                  <div className="rounded-card border border-[#fde68a] bg-[#fffbeb] p-3 text-xs text-[#92400e]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="font-semibold">Security Alert</p>
+                        <p className="mt-0.5 text-[11.5px]">
+                          One or more formats (such as PNG images without text OCR) raised a security or inspection alert. Confirm below if you are OK to export and download them anyway.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={ackExportAlerts}
+                        onClick={() => {
+                          setAckExportAlerts((cur) => {
+                            const next = !cur;
+                            if (next) {
+                              setSelectedFormats((prev) => {
+                                const updated = { ...prev };
+                                artifactFormats.forEach((fmt) => {
+                                  if (artifactFormatStatus[fmt]?.blocked) updated[fmt] = true;
+                                });
+                                return updated;
+                              });
+                            }
+                            return next;
+                          });
+                        }}
+                        className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${
+                          ackExportAlerts
+                            ? "border-[#0a0a0a] bg-[#0a0a0a] text-white"
+                            : "border-[#d97706] bg-white text-[#92400e] hover:bg-[#fef3c7]"
+                        }`}
+                      >
+                        {ackExportAlerts ? "Security alert confirmed" : "Confirm alert & allow export"}
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
                 {!exportEligible ? (
                   <div className="rounded-card border border-[var(--warning)] p-3 text-xs text-[var(--warning)]">
                     <p className="font-semibold">Export is not available for this version.</p>
                     <ul className="mt-1 list-disc pl-5">
                       <li>Status: {reviewStatusLabel(version.status)}</li>
                       <li>Current approval: {workspace.current_approval ? workspace.current_approval.id : "none for this content hash"}</li>
-                      {!permissions.export ? <li>Your role does not have export permission.</li> : null}
+                      {!permissions.export && !hasAnyAlertedExportFormat ? <li>Your role does not have export permission.</li> : null}
                       {exportBlockingReasons.length === 0
                         ? blockingReasons.slice(0, 4).map((reason, index) => <li key={index}>{reason}</li>)
                         : exportBlockingReasons.slice(0, 5).map((reason, index) => <li key={index}>{reason}</li>)}
@@ -1065,7 +942,7 @@ export function ReviewWorkspace({ versionId }: { versionId: string }) {
                       <legend className="label">Formats rendered for this approved content version</legend>
                       <div className="mt-2 flex flex-wrap gap-3">
                         {artifactFormats.map((format) => {
-                          const blocked = artifactFormatStatus[format]?.blocked;
+                          const blocked = Boolean(artifactFormatStatus[format]?.blocked) && !ackExportAlerts;
                           return (
                             <label
                               key={format}
@@ -1079,7 +956,7 @@ export function ReviewWorkspace({ versionId }: { versionId: string }) {
                                 onChange={(event) => setSelectedFormats((current) => ({ ...current, [format]: event.target.checked }))}
                               />
                               {format}
-                              {blocked ? <span className="text-[10.5px] text-[var(--danger)]">unavailable</span> : null}
+                              {blocked ? <span className="text-[10.5px] text-[var(--danger)]">alert</span> : null}
                             </label>
                           );
                         })}
@@ -1187,13 +1064,50 @@ export function ReviewWorkspace({ versionId }: { versionId: string }) {
               </p>
             </div>
             {blockingReasons.length > 0 ? (
-              <div className="rounded-card border border-[var(--danger)] p-2.5 text-[11px] text-[var(--danger)]">
-                <p className="font-semibold">Blocked from approval</p>
+              <div
+                className={`rounded-card border p-2.5 text-[11px] ${
+                  canAcknowledgeApproveAlerts
+                    ? "border-[#fde68a] bg-[#fffbeb] text-[#92400e]"
+                    : "border-[var(--danger)] text-[var(--danger)]"
+                }`}
+              >
+                <p className="font-semibold">
+                  {canAcknowledgeApproveAlerts ? "Security alert" : "Blocked from approval"}
+                </p>
                 <ul className="mt-1 list-disc pl-4">
                   {blockingReasons.map((reason, index) => (
                     <li key={index}>{reason}</li>
                   ))}
                 </ul>
+                {canAcknowledgeApproveAlerts ? (
+                  <div className="mt-2 space-y-2">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={ackApproveAlerts}
+                      onClick={() => setAckApproveAlerts((cur) => !cur)}
+                      className={`w-full rounded-lg border px-2.5 py-1.5 text-left text-[11px] font-semibold transition-colors ${
+                        ackApproveAlerts
+                          ? "border-[#0a0a0a] bg-[#0a0a0a] text-white"
+                          : "border-[#d97706] bg-white text-[#92400e] hover:bg-[#fef3c7]"
+                      }`}
+                    >
+                      {ackApproveAlerts
+                        ? "Alert acknowledged — ready to approve"
+                        : "I'm OK with this alert — allow approval"}
+                    </button>
+                  </div>
+                ) : null}
+                {permissions.revalidate ? (
+                  <button
+                    type="button"
+                    className="btn-secondary mt-2 !py-1 text-[11px]"
+                    onClick={() => void revalidate()}
+                    disabled={busy}
+                  >
+                    {busy ? "Revalidating…" : "Revalidate security"}
+                  </button>
+                ) : null}
               </div>
             ) : null}
             {eligibility.review_reasons.length > 0 ? (
@@ -1223,8 +1137,8 @@ export function ReviewWorkspace({ versionId }: { versionId: string }) {
               type="button"
               className="btn-primary w-full"
               onClick={() => void approve()}
-              disabled={busy || !permissions.approve}
-              title={permissions.approve ? "Approve this exact version" : blockingReasons[0] || "Approval is not permitted"}
+              disabled={busy || !canApproveWithAlert}
+              title={canApproveWithAlert ? "Approve this exact version" : blockingReasons[0] || "Approval is not permitted"}
             >
               Approve version {version.version_number}
             </button>

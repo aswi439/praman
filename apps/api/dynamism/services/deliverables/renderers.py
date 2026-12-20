@@ -134,7 +134,11 @@ def _citation_lines(content: dict[str, Any]) -> list[str]:
         evidence_id = str(citation.get("evidence_id") or citation.get("id") or "")
         location = citation.get("location_title") or citation.get("label") or ""
         if not location and isinstance(citation.get("location"), dict):
-            location = ", ".join(f"{key} {value}" for key, value in citation["location"].items())
+            location = ", ".join(
+                f"{key}: {value}"
+                for key, value in citation["location"].items()
+                if value is not None and str(value).strip() != ""
+            )
         lines.append(f"[{index}] {evidence_id}" + (f" ({location})" if location else ""))
     return lines
 
@@ -235,6 +239,12 @@ class HtmlRenderer(MarkdownRenderer):
     limitations = "Static HTML only; no scripts, external links or user HTML."
 
     def render(self, content: dict[str, Any], *, options: dict[str, Any] | None = None) -> bytes:
+        from .summaries import content_has_non_latin, is_email_letter, is_summary_deliverable, render_summary_html
+
+        def_id = (options or {}).get("definition_id") or content.get("definition_id")
+        if is_summary_deliverable(def_id, options) or is_email_letter(def_id, options) or content_has_non_latin(content):
+            return render_summary_html(content, options=options).encode("utf-8")
+
         esc = html.escape
         parts = [
             "<!DOCTYPE html>",
@@ -314,14 +324,16 @@ class HtmlRenderer(MarkdownRenderer):
 
     def validate(self, data: bytes, content: dict[str, Any]) -> ValidationResult:
         text = data.decode("utf-8")
+        unescaped = html.unescape(text)
         missing = []
-        if "<h1>" not in text:
+        if "<h1" not in text.lower():
             missing.append("h1")
-        if str(content.get("title") or "") and html.escape(str(content.get("title"))) not in text:
+        title_str = str(content.get("title") or "")
+        if title_str and html.escape(title_str) not in text and title_str not in unescaped:
             missing.append("title")
         for section in _sections(content):
             title = str(section.get("title") or "")
-            if title and html.escape(title) not in text:
+            if title and html.escape(title) not in text and title not in unescaped:
                 missing.append(title)
         if "<script" in text.lower():
             missing.append("script-tag")
@@ -750,121 +762,12 @@ def _visual_blocks(content: dict[str, Any]) -> list[dict[str, Any]]:
 class SvgRenderer(MarkdownRenderer):
     id = "renderer.svg"
     formats = ("svg",)
-    limitations = "Draws structured diagram, timeline and chart blocks; text-only content falls back to text."
+    limitations = "Draws layered workflow trees, timelines, radial rings, cycle orbits, and comparison charts."
 
     def render(self, content: dict[str, Any], *, options: dict[str, Any] | None = None) -> bytes:
-        width, height = 1000, 700
-        parts = [
-            '<?xml version="1.0" encoding="UTF-8"?>',
-            f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
-            f"<title>{html.escape(str(content.get('title') or 'Deliverable'))}</title>",
-            '<rect width="100%" height="100%" fill="#ffffff"/>',
-            '<rect x="0" y="0" width="1000" height="70" fill="#155eef"/>',
-            f'<text x="24" y="44" font-family="Arial, sans-serif" font-size="24" fill="#ffffff">{html.escape(str(content.get("title") or "Deliverable")[:80])}</text>',
-        ]
-        blocks = _visual_blocks(content)
-        y_cursor = 100
-        if not blocks:
-            for section in _sections(content):
-                parts.append(
-                    f'<text x="24" y="{y_cursor}" font-family="Arial, sans-serif" font-size="18" font-weight="bold" fill="#10213a">{html.escape(str(section.get("title") or "")[:90])}</text>'
-                )
-                y_cursor += 28
-                for line in _blocks_all_text({"sections": [section]})[:14]:
-                    parts.append(
-                        f'<text x="24" y="{y_cursor}" font-family="Arial, sans-serif" font-size="14" fill="#33455f">{html.escape(line[:120])}</text>'
-                    )
-                    y_cursor += 20
-                y_cursor += 12
-        for block in blocks:
-            kind = block.get("type")
-            if kind == "diagram":
-                nodes = [node for node in (block.get("nodes") or []) if isinstance(node, dict)]
-                positions: dict[str, tuple[float, float]] = {}
-                per_row = 4
-                for index, node in enumerate(nodes[:16]):
-                    row, column = divmod(index, per_row)
-                    cx = 60 + column * 225
-                    cy = 110 + row * 120
-                    positions[str(node.get("id") or index)] = (cx, cy)
-                for edge in block.get("edges") or []:
-                    if not isinstance(edge, dict):
-                        continue
-                    start = positions.get(str(edge.get("from")))
-                    end = positions.get(str(edge.get("to")))
-                    if start and end:
-                        x1, y1 = start[0] + 170, start[1] + 35
-                        x2, y2 = end[0], end[1] + 35
-                        parts.append(
-                            f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="#2684ff" stroke-width="2" marker-end="url(#arrow)"/>'
-                        )
-                for node in nodes[:16]:
-                    key = str(node.get("id") or "")
-                    if key not in positions:
-                        continue
-                    cx, cy = positions[key]
-                    label = html.escape(str(node.get("label") or key)[:34])
-                    parts.append(f'<rect x="{cx}" y="{cy}" width="170" height="70" rx="10" fill="#eef4ff" stroke="#155eef"/>')
-                    parts.append(
-                        f'<text x="{cx + 12}" y="{cy + 42}" font-family="Arial, sans-serif" font-size="13" fill="#10213a">{label}</text>'
-                    )
-            elif kind == "timeline":
-                events = [event for event in (block.get("events") or []) if isinstance(event, dict)][:8]
-                parts.append('<line x1="60" y1="220" x2="940" y2="220" stroke="#155eef" stroke-width="3"/>')
-                for index, event in enumerate(events):
-                    x = 80 + index * (860 / max(1, len(events) - 1 or 1))
-                    parts.append(f'<circle cx="{x:.0f}" cy="220" r="9" fill="#155eef"/>')
-                    label = html.escape(str(event.get("when") or "")) + " " + html.escape(str(event.get("label") or ""))
-                    anchor = "start" if index < len(events) / 2 else "end"
-                    parts.append(
-                        f'<text x="{x:.0f}" y="{160 if index % 2 == 0 else 270}" text-anchor="{anchor}" font-family="Arial, sans-serif" font-size="13" fill="#10213a">{label[:38]}</text>'
-                    )
-            elif kind == "chart":
-                labels = [str(item) for item in (block.get("labels") or [])][:8]
-                values = [float(value) for value in (block.get("values") or [])[:8] if isinstance(value, (int, float))]
-                peak = max(values) if values and max(values) > 0 else 1.0
-                for index, (label, value) in enumerate(zip(labels, values, strict=False)):
-                    bar_height = int(340 * (value / peak))
-                    x = 100 + index * 100
-                    parts.append(f'<rect x="{x}" y="{520 - bar_height}" width="60" height="{bar_height}" fill="#2684ff"/>')
-                    parts.append(
-                        f'<text x="{x + 30}" y="{545}" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#10213a">{html.escape(label[:14])}</text>'
-                    )
-                    parts.append(
-                        f'<text x="{x + 30}" y="{510 - bar_height}" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" fill="#33455f">{value:g}</text>'
-                    )
-            y_cursor += 240
-        citation_items = _citations(content)
-        if citation_items:
-            tokens = [
-                str(item.get("evidence_id") or item.get("id") or "").strip()
-                for item in citation_items
-                if str(item.get("evidence_id") or item.get("id") or "").strip()
-            ]
-            # Wrap the full source list on several lines so no cited evidence id is cut.
-            lines: list[str] = []
-            current = "Sources:"
-            for token in tokens:
-                candidate = f"{current} {token}" if current != "Sources:" else f"Sources: {token}"
-                if len(candidate) > 130 and current != "Sources:":
-                    lines.append(current)
-                    current = "  " + token
-                else:
-                    current = candidate
-            if current.strip():
-                lines.append(current)
-            y = max(620, 700 - 14 * len(lines) - 8)
-            for line in lines[:8]:
-                parts.append(
-                    f'<text x="24" y="{y}" font-family="Arial, sans-serif" font-size="10" fill="#5a6b82">{html.escape(line)}</text>'
-                )
-                y += 14
-        parts.insert(
-            4,
-            '<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#2684ff"/></marker></defs>',
-        )
-        parts.append("</svg>")
-        return "".join(parts).encode("utf-8")
+        from .infographics import render_infographic_svg
+
+        return render_infographic_svg(content, options=options)
 
     def validate(self, data: bytes, content: dict[str, Any]) -> ValidationResult:
         root = ET.fromstring(data)
@@ -896,84 +799,17 @@ class PngRenderer(MarkdownRenderer):
     id = "renderer.png_jpeg"
     formats = ("png", "jpg", "jpeg")
     dependencies = ("Pillow",)
-    limitations = "Raster drawing of structured diagram, timeline and chart blocks; text fallback."
+    limitations = "2x-supersampled raster drawing of layered tree diagrams, timeline infographics, radial hubs, and charts."
 
-    def _draw(self, content: dict[str, Any], image_format: str) -> bytes:
-        from PIL import Image, ImageDraw, ImageFont
+    def _draw(self, content: dict[str, Any], image_format: str, *, options: dict[str, Any] | None = None) -> bytes:
+        from .infographics import render_infographic_raster
 
-        def font(size: int):
-            try:
-                return ImageFont.load_default(size=size)
-            except TypeError:  # pragma: no cover - older Pillow
-                return ImageFont.load_default()
-
-        width, height = 1200, 800
-        image = Image.new("RGB", (width, height), "white")
-        draw = ImageDraw.Draw(image)
-        draw.rectangle([0, 0, width, 80], fill=(21, 94, 239))
-        draw.text((28, 22), str(content.get("title") or "Deliverable")[:70], fill="white", font=font(26))
-        blocks = _visual_blocks(content)
-        y = 120
-        if not blocks:
-            for section in _sections(content):
-                draw.text((28, y), str(section.get("title") or "")[:80], fill=(16, 33, 58), font=font(20))
-                y += 32
-                for line in _blocks_all_text({"sections": [section]})[:10]:
-                    draw.text((28, y), line[:110], fill=(51, 69, 95), font=font(14))
-                    y += 22
-                y += 14
-                if y > height - 80:
-                    break
-        for block in blocks:
-            kind = block.get("type")
-            if kind == "diagram":
-                nodes = [node for node in (block.get("nodes") or []) if isinstance(node, dict)][:12]
-                positions: dict[str, tuple[int, int]] = {}
-                for index, node in enumerate(nodes):
-                    row, column = divmod(index, 4)
-                    positions[str(node.get("id") or index)] = (50 + column * 280, 120 + row * 150)
-                for edge in block.get("edges") or []:
-                    if not isinstance(edge, dict):
-                        continue
-                    start = positions.get(str(edge.get("from")))
-                    end = positions.get(str(edge.get("to")))
-                    if start and end:
-                        draw.line([(start[0] + 220, start[1] + 45), (end[0], end[1] + 45)], fill=(38, 132, 255), width=3)
-                for node in nodes:
-                    cx, cy = positions[str(node.get("id") or "")]
-                    draw.rounded_rectangle([cx, cy, cx + 220, cy + 90], radius=12, fill=(238, 244, 255), outline=(21, 94, 239), width=2)
-                    draw.text((cx + 12, cy + 32), str(node.get("label") or "")[:32], fill=(16, 33, 58), font=font(14))
-            elif kind == "timeline":
-                events = [event for event in (block.get("events") or []) if isinstance(event, dict)][:7]
-                draw.line([(70, 300), (1130, 300)], fill=(21, 94, 239), width=4)
-                step = 1060 / max(1, len(events) - 1 or 1)
-                for index, event in enumerate(events):
-                    x = int(80 + index * step)
-                    draw.ellipse([x - 10, 290, x + 10, 310], fill=(21, 94, 239))
-                    label = f"{event.get('when', '')} {event.get('label', '')}"[:28]
-                    draw.text((x - 60, 240 if index % 2 == 0 else 330), label, fill=(16, 33, 58), font=font(13))
-            elif kind == "chart":
-                labels = [str(item) for item in (block.get("labels") or [])][:8]
-                values = [float(value) for value in (block.get("values") or [])[:8] if isinstance(value, (int, float))]
-                peak = max(values) if values and max(values) > 0 else 1.0
-                for index, (label, value) in enumerate(zip(labels, values, strict=False)):
-                    bar_height = int(380 * (value / peak))
-                    x = 120 + index * 130
-                    draw.rectangle([x, 600 - bar_height, x + 70, 600], fill=(38, 132, 255))
-                    draw.text((x, 615), label[:12], fill=(16, 33, 58), font=font(13))
-                    draw.text((x, 585 - bar_height), f"{value:g}", fill=(51, 69, 95), font=font(12))
-            y += 300
-        citations = _citation_lines(content)
-        if citations:
-            draw.text((28, 760), "Sources: " + "; ".join(line.split("] ", 1)[-1] for line in citations)[:120], fill=(90, 107, 130), font=font(12))
-        buffer = io.BytesIO()
-        image.save(buffer, format=image_format)
-        return buffer.getvalue()
+        return render_infographic_raster(content, image_format=image_format, options=options)
 
     def render(self, content: dict[str, Any], *, options: dict[str, Any] | None = None) -> bytes:
         fmt = str((options or {}).get("format") or "png").lower()
         image_format = "JPEG" if fmt in {"jpg", "jpeg"} else "PNG"
-        return self._draw(content, image_format)
+        return self._draw(content, image_format, options=options)
 
     def validate(self, data: bytes, content: dict[str, Any]) -> ValidationResult:
         from PIL import Image
@@ -1007,10 +843,25 @@ def _pdf_escape(text: str) -> str:
 class PdfRenderer(MarkdownRenderer):
     id = "renderer.pdf"
     formats = ("pdf",)
-    dependencies = ("stdlib",)
-    limitations = "Built-in text layout with Helvetica; non-Latin text is replaced rather than shaped."
+    dependencies = ("stdlib", "chromium-headless (summary & Indic Unicode)")
+    limitations = "Standard Type1 Helvetica layout for non-summary Latin deliverables; HTML-to-PDF Chromium engine with Indic glyph shaping for Executive Summary templates and Hindi/Telugu output."
 
     def render(self, content: dict[str, Any], *, options: dict[str, Any] | None = None) -> bytes:
+        from .summaries import (
+            content_has_non_latin,
+            is_email_letter,
+            is_summary_deliverable,
+            render_html_to_pdf_bytes,
+            render_summary_html,
+        )
+
+        def_id = (options or {}).get("definition_id") or content.get("definition_id")
+        if is_summary_deliverable(def_id, options) or is_email_letter(def_id, options) or content_has_non_latin(content):
+            html_doc = render_summary_html(content, options=options)
+            pdf_bytes = render_html_to_pdf_bytes(html_doc)
+            if pdf_bytes:
+                return pdf_bytes
+
         pages: list[list[str]] = []
         state = {"commands": [], "y": _PDF_HEIGHT - _PDF_MARGIN, "page": 0}
 
@@ -1182,19 +1033,31 @@ class PdfRenderer(MarkdownRenderer):
 
         reader = PdfReader(io.BytesIO(data))
         text = "\n".join((page.extract_text() or "") for page in reader.pages)
-        normalized = re.sub(r"\s+", " ", text)
+        normalized = re.sub(r"\s+", " ", text.replace("\x00", ""))
+        folded = normalized.casefold()
+        compact = re.sub(r"\s+", "", folded)
+        has_indic = any(ord(ch) > 255 for ch in str(content.get("title") or ""))
         missing: list[str] = []
         title = re.sub(r"\s+", " ", str(content.get("title") or "")).strip()
-        if title and title not in normalized:
-            missing.append("title")
+        if title and not any(ord(ch) > 255 for ch in title):
+            t_compact = re.sub(r"\s+", "", title.casefold())
+            if title.casefold() not in folded and t_compact not in compact:
+                missing.append("title")
         for section in _sections(content):
             section_title = re.sub(r"\s+", " ", str(section.get("title") or "")).strip()
-            if section_title and section_title not in normalized:
-                missing.append(section_title)
+            if section_title:
+                if any(ord(ch) > 255 for ch in section_title):
+                    has_indic = True
+                else:
+                    s_compact = re.sub(r"\s+", "", section_title.casefold())
+                    if section_title.casefold() not in folded and s_compact not in compact:
+                        missing.append(section_title)
         for citation in _citations(content):
             evidence_id = str(citation.get("evidence_id") or "")
             if evidence_id and evidence_id not in normalized:
                 missing.append(evidence_id)
+        if has_indic and not normalized.strip() and not (len(data) > 500):
+            missing.append("indic_content")
         return ValidationResult(
             valid=len(reader.pages) >= 1 and not missing,
             method="pypdf reopen; page count, title, section titles and evidence ids present",

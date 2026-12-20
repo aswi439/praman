@@ -106,7 +106,7 @@ export function TasksOverview() {
               type="button"
               onClick={() => setView(value)}
               className={`rounded-lg px-3 py-1.5 text-[12.5px] font-medium transition-colors ${
-                view === value ? "bg-[#edf6ff] text-[#24588f]" : "text-secondary hover:bg-[#f5f9ff]"
+                view === value ? "bg-[#f4f4f5] text-[#0a0a0a]" : "text-secondary hover:bg-[#fafafa]"
               }`}
             >
               {label}
@@ -191,7 +191,7 @@ export function TasksOverview() {
           <ul className="grid gap-2">
             {filteredTasks.map((task) => (
               <li key={task.id}>
-                <Link href={`/tasks/${task.id}`} className="panel flex items-center justify-between gap-3 !py-3.5 transition-colors hover:border-[#c9e3ff]">
+                <Link href={`/tasks/${task.id}`} className="panel flex items-center justify-between gap-3 !py-3.5 transition-colors hover:border-[#d4d4d8]">
                   <span className="min-w-0">
                     <span className="block truncate text-[13.5px] font-semibold text-primary">{task.title}</span>
                     <span className="mt-0.5 block truncate text-[11.5px] text-tertiary">

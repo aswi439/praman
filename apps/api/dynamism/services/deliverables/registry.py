@@ -87,6 +87,16 @@ OBJECTIVES = ("inform", "explain", "analyse", "recommend", "educate", "communica
 STYLES = ("neutral", "professional", "formal", "conversational", "technical", "educational", "persuasive", "narrative")
 # Only languages with tested local validation are operational. Extend after testing.
 SUPPORTED_LANGUAGES = {"en": "English"}
+# Multilingual Hindi & Telugu output is enabled specifically for Summary deliverables.
+SUMMARY_LANGUAGES = {"en": "English", "hi": "Hindi", "te": "Telugu"}
+SUMMARY_DELIVERABLE_IDS = frozenset(
+    {
+        "writ.executive_brief",
+        "writ.research_summary",
+        "writ.executive_summary_series",
+        "writ.executive_summary",
+    }
+)
 CLASSIFICATIONS = ("PUBLIC", "INTERNAL", "CONFIDENTIAL", "RESTRICTED")
 
 BLOCK_TYPES = {

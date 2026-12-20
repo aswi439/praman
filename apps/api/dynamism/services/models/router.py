@@ -107,6 +107,9 @@ class InferenceRouter:
     def refresh(self) -> dict[str, Any]:
         return self._call(self.client.refresh)
 
+    def cancel(self, request_id: str) -> None:
+        self.client.cancel_request(request_id)
+
     # -- inference ---------------------------------------------------------------
     def generate(
         self,
@@ -253,12 +256,13 @@ class InferenceRouter:
     ) -> dict[str, Any]:
         output_tokens = max_output_tokens or self.settings.assistant_max_output_tokens
         # Size the runtime context window to the call instead of loading the model's
-        # full 40k window. A full window spills into system RAM and slows generation.
+        # full 40k window. Start at 8192 so 4B models fit 100% in 6 GB VRAM without
+        # spilling KV cache into shared system RAM.
         prompt_chars = sum(len(str(item.get("content") or "")) for item in messages)
-        needed = int(prompt_chars / 2.5) + int(output_tokens) + 1024
+        prompt_est = int(prompt_chars / 3.5) + 128
         context_budget = None
-        for bucket in (16384, 24576, 32768):
-            if needed <= bucket:
+        for bucket in (8192, 12288, 16384, 24576, 32768):
+            if prompt_est <= int(bucket * 0.75) and prompt_est + int(output_tokens) <= bucket:
                 context_budget = bucket
                 break
         return {

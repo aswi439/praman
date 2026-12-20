@@ -121,13 +121,13 @@ class Settings(BaseSettings):
     assistant_provider: str = "router"
     assistant_reply_prefix: str = "[UNAVAILABLE] No local model is configured."
     assistant_max_output_tokens: int = 512
-    inference_timeout_seconds: float = 120.0
+    inference_timeout_seconds: float = 180.0
 
     # Phase 08 orchestration limits. Every workflow is bounded by these server values.
     orchestrator_planner: str = "auto"
     orchestrator_max_parallel_tasks: int = 2
     orchestrator_max_tasks: int = 8
-    orchestrator_task_timeout_seconds: int = 120
+    orchestrator_task_timeout_seconds: int = 180
     orchestrator_max_task_attempts: int = 2
     orchestrator_approval_model_tasks: int = 3
 

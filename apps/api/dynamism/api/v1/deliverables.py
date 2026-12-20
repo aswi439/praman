@@ -23,6 +23,7 @@ from ...services.deliverables.registry import (
     DETAIL_LEVELS,
     OBJECTIVES,
     STYLES,
+    SUMMARY_LANGUAGES,
     SUPPORTED_LANGUAGES,
     TONES,
 )
@@ -99,6 +100,7 @@ def deliverable_meta(enforcer: PolicyEnforcer = Depends(policy)) -> dict[str, ob
             "audiences": list(AUDIENCES),
             "tones": list(TONES),
             "languages": [{"code": code, "label": label} for code, label in SUPPORTED_LANGUAGES.items()],
+            "summary_languages": [{"code": code, "label": label} for code, label in SUMMARY_LANGUAGES.items()],
             "detail_levels": list(DETAIL_LEVELS),
             "objectives": list(OBJECTIVES),
             "styles": list(STYLES),
@@ -323,11 +325,37 @@ def transformation_artifacts(
     session: Session = Depends(db_session),
     enforcer: PolicyEnforcer = Depends(policy),
 ) -> dict[str, object]:
+    from ...db.deliverable_models import Artifact
+    from ...services.auth import service as auth_service
+    from ...services.security.policy import Role
+
     request = service.require_request(session, transformation_id, enforcer)
     artifacts = service.list_artifacts(session, enforcer, request_id=request.id, limit=limit)
+    if enforcer.principal.role in {Role.SUPERVISOR.value, Role.ADMINISTRATOR.value} or enforcer.principal.is_local:
+        # Include security-flagged/higher-classification artifacts for the owning transformation
+        # as masked metadata entries so Supervisors can see the security lock reason and send to
+        # Admin for review, while read_artifact_bytes continues to block download/preview until approved.
+        all_rows = list(
+            session.execute(
+                select(Artifact)
+                .where(Artifact.request_id == request.id)
+                .order_by(Artifact.created_at.desc(), Artifact.id.desc())
+                .limit(limit)
+            ).scalars().all()
+        )
+        seen_ids = {item.id for item in artifacts}
+        for candidate in all_rows:
+            if candidate.id not in seen_ids:
+                artifacts.append(candidate)
+                seen_ids.add(candidate.id)
+    enriched: list[dict[str, object]] = []
+    for item in artifacts:
+        entry = service.artifact_to_dict(item)
+        entry["supervisor_assessment"] = auth_service.supervisor_security_assessment(session, item)
+        enriched.append(entry)
     return {
-        "items": [service.artifact_to_dict(item) for item in artifacts],
-        "count": len(artifacts),
+        "items": enriched,
+        "count": len(enriched),
         "note": "Generated files are stored locally. They are not approved or exported.",
     }
 
@@ -400,10 +428,15 @@ def read_artifact(
     enforcer: PolicyEnforcer = Depends(policy),
 ) -> dict[str, object]:
     artifact = service.get_artifact(session, artifact_id, enforcer)
+    from ...services.auth import service as auth_service
+    from ...services.security.policy import Role
     from ...services.security.service import artifact_security_summary
 
     classification = artifact_security_summary(artifact).get("classification")
-    if classification is not None:
+    admin_approved = enforcer.principal.role == Role.SUPERVISOR.value and auth_service.is_admin_approved_for_artifact(
+        session, artifact
+    )
+    if classification is not None and not admin_approved:
         enforcer.enforce_clearance(str(classification), project_id=artifact.project_id)
     payload = service.artifact_to_dict(artifact)
     try:
@@ -445,11 +478,12 @@ def preview_artifact(
 @router.get("/artifacts/{artifact_id}/download")
 def download_artifact(
     artifact_id: str,
+    confirm_security: bool = Query(default=False),
     session: Session = Depends(db_session),
     enforcer: PolicyEnforcer = Depends(policy),
 ) -> Response:
     artifact = service.get_artifact(session, artifact_id, enforcer)
-    data = service.read_artifact_bytes(session, artifact, enforcer)
+    data = service.read_artifact_bytes(session, artifact, enforcer, confirm_security=confirm_security)
     return Response(
         content=data,
         media_type=artifact.mime_type,

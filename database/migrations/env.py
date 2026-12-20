@@ -22,6 +22,7 @@ if str(API_DIR) not in sys.path:
     sys.path.insert(0, str(API_DIR))
 
 from dynamism.db.base import Base  # noqa: E402
+from dynamism.db import auth_models  # noqa: E402,F401  (Phase 12 RBAC tables)
 from dynamism.db import models  # noqa: E402,F401  (import registers the tables)
 from dynamism.db import security_models  # noqa: E402,F401  (Phase 10 tables)
 

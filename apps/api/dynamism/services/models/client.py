@@ -47,20 +47,14 @@ class ModelGatewayClient:
         return {}
 
     def _get(self, path: str, *, timeout: float | None = None) -> dict[str, Any]:
-        response = httpx.get(
-            f"{self.base_url}{path}",
-            headers=self._headers(),
-            timeout=timeout or self.settings.gateway_timeout_seconds,
-        )
+        # Local gateway is loopback-only; ignore host HTTP(S)_PROXY env vars.
+        with httpx.Client(timeout=timeout or self.settings.gateway_timeout_seconds, trust_env=False) as client:
+            response = client.get(f"{self.base_url}{path}", headers=self._headers())
         return self._parse(response)
 
     def _post(self, path: str, payload: dict[str, Any] | None = None, *, timeout: float | None = None) -> dict[str, Any]:
-        response = httpx.post(
-            f"{self.base_url}{path}",
-            headers=self._headers(),
-            json=payload or {},
-            timeout=timeout or self.settings.gateway_timeout_seconds,
-        )
+        with httpx.Client(timeout=timeout or self.settings.gateway_timeout_seconds, trust_env=False) as client:
+            response = client.post(f"{self.base_url}{path}", headers=self._headers(), json=payload or {})
         return self._parse(response)
 
     @staticmethod
@@ -136,6 +130,14 @@ class ModelGatewayClient:
     def infer(self, payload: dict[str, Any], *, timeout: float | None = None) -> dict[str, Any]:
         return self._post("/v1/infer", payload, timeout=timeout)
 
+    def cancel_request(self, request_id: str) -> None:
+        """Best-effort abort for an active gateway inference call."""
+        try:
+            with httpx.Client(timeout=min(1.5, float(self.settings.gateway_timeout_seconds)), trust_env=False) as client:
+                client.post(f"{self.base_url}/v1/requests/{request_id}/cancel", headers=self._headers())
+        except httpx.HTTPError:
+            return
+
     def embed(self, payload: dict[str, Any], *, timeout: float | None = None) -> dict[str, Any]:
         return self._post("/v1/embed", payload, timeout=timeout)
 
@@ -148,7 +150,7 @@ class ModelGatewayClient:
     def stream_infer(self, payload: dict[str, Any], *, timeout: float | None = None) -> Iterator[dict[str, Any]]:
         """Yield ``{"event": token|done|error, "data": {...}}`` from the gateway SSE stream."""
         with (
-            httpx.Client(timeout=timeout or self.settings.inference_timeout_seconds) as client,
+            httpx.Client(timeout=timeout or self.settings.inference_timeout_seconds, trust_env=False) as client,
             client.stream(
                 "POST",
                 f"{self.base_url}/v1/infer/stream",

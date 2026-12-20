@@ -37,8 +37,8 @@ export default function AboutPage() {
         <h2 className="panel-title">How the product works</h2>
         <div className="mt-4 grid gap-3 md:grid-cols-2 lg:grid-cols-3">
           {CAPABILITIES.map((item, index) => (
-            <div key={item.title} className="rounded-xl border border-subtle bg-[#fafcff] p-4">
-              <p className="text-[10.5px] font-semibold tracking-[0.1em] text-[#3f7fbf]">0{index + 1}</p>
+            <div key={item.title} className="rounded-xl border border-subtle bg-[#fafafa] p-4">
+              <p className="text-[10.5px] font-semibold tracking-[0.1em] text-[#fb0000]">0{index + 1}</p>
               <p className="mt-1 text-[14px] font-semibold text-primary">{item.title}</p>
               <p className="mt-1 text-[12.5px] leading-relaxed text-secondary">{item.body}</p>
             </div>

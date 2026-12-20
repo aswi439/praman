@@ -13,24 +13,21 @@ import type {
 } from "@/lib/deliverable-types";
 import { TERMINAL_TRANSFORMATION_STATUS } from "@/lib/deliverable-types";
 import { formatBytes, formatDateTime } from "@/lib/format";
-import type { ReviewQueueItem } from "@/lib/review-types";
-import { reviewStatusLabel } from "@/lib/review-types";
+import type { ReviewQueueItem, ReviewWorkspaceResponse } from "@/lib/review-types";
 import type { IngestionSource, Task, TaskUnderstanding } from "@/lib/types";
 
 import { useAskDynamism } from "../assistant/ask-dynamism";
 import { EmptyState, ErrorState, LoadingState } from "../empty-state";
 import {
-  AlertIcon,
   ArrowRightIcon,
   CheckCircleIcon,
   ChevronIcon,
   ClockIcon,
-  DownloadIcon,
-  FileTextIcon,
   SparklesIcon,
 } from "../icons";
 import { StatusBadge } from "../status-badge";
 import { useToast } from "../toast";
+import { MultiOutputPanel } from "./multi-output-panel";
 
 type TabId = "overview" | "sources" | "output" | "evidence" | "validation" | "review";
 
@@ -65,12 +62,13 @@ export function TransformationWorkspace({ id, initialTab = "overview" }: { id: s
   const [contradictions, setContradictions] = useState<CesContradiction[]>([]);
   const [artifacts, setArtifacts] = useState<ArtifactEntry[]>([]);
   const [reviews, setReviews] = useState<ReviewQueueItem[]>([]);
+  const [versionDetails, setVersionDetails] = useState<Record<string, ReviewWorkspaceResponse>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [previews, setPreviews] = useState<Record<string, ArtifactPreview>>({});
-  const [selectedArtifact, setSelectedArtifact] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<Date | null>(null);
+  const [downloadAlert, setDownloadAlert] = useState<{ artifact: ArtifactEntry; message: string } | null>(null);
 
   const load = useCallback(
     async (soft = false) => {
@@ -86,12 +84,35 @@ export function TransformationWorkspace({ id, initialTab = "overview" }: { id: s
           tr.project_id ? api.reviewQueue({ project_id: tr.project_id, limit: 100 }) : Promise.resolve({ items: [], count: 0 }),
         ]);
         if (taskResult.status === "fulfilled") setTask(taskResult.value);
+        const loadedArtifacts = artifactsResult.status === "fulfilled" ? artifactsResult.value.items : [];
         if (artifactsResult.status === "fulfilled") {
-          setArtifacts(artifactsResult.value.items);
-          setSelectedArtifact((current) => current ?? artifactsResult.value.items[0]?.id ?? null);
+          setArtifacts(loadedArtifacts);
         }
+        const ownedVersionIds = Array.from(
+          new Set(
+            [
+              ...(tr.outputs ?? []).map((item) => item.content_version_id),
+              ...loadedArtifacts.map((item) => item.content_version_id),
+            ].filter((vid): vid is string => Boolean(vid)),
+          ),
+        );
         if (reviewsResult.status === "fulfilled") {
-          setReviews(reviewsResult.value.items.filter((item) => item.task_id === tr.task_id));
+          const byTask = reviewsResult.value.items.filter((item) => item.task_id === tr.task_id);
+          setReviews(
+            ownedVersionIds.length > 0
+              ? byTask.filter((item) => ownedVersionIds.includes(item.version_id))
+              : byTask,
+          );
+        }
+        if (ownedVersionIds.length > 0) {
+          const detailResults = await Promise.allSettled(ownedVersionIds.map((vid) => api.getReview(vid)));
+          const nextDetails: Record<string, ReviewWorkspaceResponse> = {};
+          detailResults.forEach((res, idx) => {
+            if (res.status === "fulfilled") {
+              nextDetails[ownedVersionIds[idx]] = res.value;
+            }
+          });
+          setVersionDetails((prev) => ({ ...prev, ...nextDetails }));
         }
         const [sourcesResult, understandingResult, cesResult, claimsResult, evidenceResult, contradictionResult] =
           await Promise.allSettled([
@@ -129,6 +150,19 @@ export function TransformationWorkspace({ id, initialTab = "overview" }: { id: s
   }, [running, load]);
 
   const outputs: TransformationOutput[] = transformation?.outputs ?? [];
+  const uniqueVersionCount = useMemo(() => {
+    const ids = new Set<string>();
+    outputs.forEach((item) => {
+      if (item.content_version_id) ids.add(item.content_version_id);
+    });
+    artifacts.forEach((item) => {
+      if (item.content_version_id) ids.add(item.content_version_id);
+    });
+    reviews.forEach((item) => {
+      if (item.version_id) ids.add(item.version_id);
+    });
+    return ids.size;
+  }, [outputs, artifacts, reviews]);
   const primaryVersion = useMemo(() => {
     if (reviews.length > 0) return reviews[0];
     const withVersion = artifacts.find((item) => item.content_version_id);
@@ -136,12 +170,7 @@ export function TransformationWorkspace({ id, initialTab = "overview" }: { id: s
     return { version_id: withVersion.content_version_id } as ReviewQueueItem;
   }, [reviews, artifacts]);
 
-  const previewKey = selectedArtifact;
-  const preview = previewKey ? previews[previewKey] : undefined;
-  const activeArtifact = artifacts.find((item) => item.id === selectedArtifact) ?? null;
-
-  const openPreview = async (artifact: ArtifactEntry) => {
-    setSelectedArtifact(artifact.id);
+  const requestPreview = async (artifact: ArtifactEntry) => {
     if (previews[artifact.id]) return;
     try {
       const result = await api.previewArtifact(artifact.id);
@@ -150,13 +179,6 @@ export function TransformationWorkspace({ id, initialTab = "overview" }: { id: s
       // Preview unavailable is shown inside the panel.
     }
   };
-
-  useEffect(() => {
-    if (tab === "output" && activeArtifact && !previews[activeArtifact.id]) {
-      void openPreview(activeArtifact);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, activeArtifact?.id]);
 
   const cancel = async () => {
     if (!transformation) return;
@@ -172,11 +194,21 @@ export function TransformationWorkspace({ id, initialTab = "overview" }: { id: s
     }
   };
 
-  const download = async (artifact: ArtifactEntry) => {
+  const download = async (artifact: ArtifactEntry, confirmSecurity = false) => {
     try {
-      await api.downloadExportFile(`/api/v1/artifacts/${artifact.id}/download`);
+      const qs = confirmSecurity ? "?confirm_security=1" : "";
+      await api.downloadExportFile(`/api/v1/artifacts/${artifact.id}/download${qs}`);
+      setDownloadAlert(null);
       notify("Downloaded a review copy.", "success");
     } catch (cause) {
+      if (
+        !confirmSecurity &&
+        cause instanceof ApiError &&
+        (cause.code === "SECURITY_GATE_INCOMPLETE" || cause.code === "SECURITY_GATE_BLOCKED" || cause.status === 409)
+      ) {
+        setDownloadAlert({ artifact, message: cause.message });
+        return;
+      }
       notify(cause instanceof ApiError ? cause.message : "Download failed.", "danger");
     }
   };
@@ -254,7 +286,12 @@ export function TransformationWorkspace({ id, initialTab = "overview" }: { id: s
                 Cancel
               </button>
             ) : null}
-            {primaryVersion ? (
+            {uniqueVersionCount > 1 ? (
+              <button type="button" className="btn-primary text-xs" onClick={() => setTab("review")}>
+                Review &amp; approve all ({uniqueVersionCount})
+                <ArrowRightIcon size={14} />
+              </button>
+            ) : primaryVersion ? (
               <Link href={`/review/${primaryVersion.version_id}`} className="btn-primary text-xs">
                 {isDone ? "Open editor and review" : "Open review"}
                 <ArrowRightIcon size={14} />
@@ -274,7 +311,7 @@ export function TransformationWorkspace({ id, initialTab = "overview" }: { id: s
               type="button"
               onClick={() => setTab(item.id)}
               className={`shrink-0 rounded-lg px-3 py-1.5 text-[12.5px] font-medium transition-colors ${
-                tab === item.id ? "bg-[#edf6ff] text-[#24588f]" : "text-secondary hover:bg-[#f5f9ff] hover:text-primary"
+                tab === item.id ? "bg-[#f4f4f5] text-[#0a0a0a]" : "text-secondary hover:bg-[#fafafa] hover:text-primary"
               }`}
               aria-current={tab === item.id ? "page" : undefined}
             >
@@ -283,6 +320,31 @@ export function TransformationWorkspace({ id, initialTab = "overview" }: { id: s
           ))}
         </nav>
       </header>
+
+      {downloadAlert ? (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-[#fde68a] bg-[#fffbeb] px-4 py-3 text-[13px] text-[#92400e]">
+          <div>
+            <p className="font-semibold">Security Alert · {downloadAlert.artifact.filename}</p>
+            <p className="mt-0.5 text-[12px]">{downloadAlert.message}</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className="btn-primary !py-1.5 text-xs"
+              onClick={() => void download(downloadAlert.artifact, true)}
+            >
+              Confirm &amp; Download
+            </button>
+            <button
+              type="button"
+              className="btn-secondary !py-1.5 text-xs"
+              onClick={() => setDownloadAlert(null)}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {transformation.error_detail ? (
         <div role="alert" className="rounded-card border border-[#f3c9ce] bg-[#fff7f8] px-4 py-3 text-[13px] text-[#a8434e]">
@@ -297,8 +359,8 @@ export function TransformationWorkspace({ id, initialTab = "overview" }: { id: s
             <div className="flex items-center justify-between gap-2">
               <h2 className="panel-title">Execution timeline</h2>
               {running ? (
-                <span className="flex items-center gap-1.5 text-[11.5px] font-medium text-[#3f7fbf]">
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#5a9ad9]" /> Live
+                <span className="flex items-center gap-1.5 text-[11.5px] font-medium text-[#fb0000]">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#fb0000]" /> Live
                 </span>
               ) : null}
             </div>
@@ -309,8 +371,8 @@ export function TransformationWorkspace({ id, initialTab = "overview" }: { id: s
                 {transformation.timeline.map((event, index) => (
                   <li key={`${event.status}-${index}`} className="flex gap-3">
                     <div className="flex flex-col items-center">
-                      <span className={`mt-1 h-2.5 w-2.5 rounded-full ${index === transformation.timeline.length - 1 ? "bg-[#5a9ad9]" : "bg-[#c9e3ff]"}`} />
-                      {index < transformation.timeline.length - 1 ? <span className="w-px flex-1 bg-[#e1eaf4]" /> : null}
+                      <span className={`mt-1 h-2.5 w-2.5 rounded-full ${index === transformation.timeline.length - 1 ? "bg-[#fb0000]" : "bg-[#d4d4d8]"}`} />
+                      {index < transformation.timeline.length - 1 ? <span className="w-px flex-1 bg-[#e4e4e7]" /> : null}
                     </div>
                     <div className="pb-4">
                       <p className="text-[12.5px] font-medium text-primary">{stageLabel(event.status)}</p>
@@ -345,7 +407,7 @@ export function TransformationWorkspace({ id, initialTab = "overview" }: { id: s
               ) : (
                 <ul className="mt-3 space-y-2.5">
                   {outputs.map((output) => (
-                    <li key={output.id} className="rounded-xl border border-subtle bg-[#fafcff] p-3">
+                    <li key={output.id} className="rounded-xl border border-subtle bg-[#fafafa] p-3">
                       <div className="flex items-center justify-between gap-2">
                         <p className="text-[13px] font-semibold text-primary">{output.deliverable_name}</p>
                         <StatusBadge status={output.status} />
@@ -363,8 +425,8 @@ export function TransformationWorkspace({ id, initialTab = "overview" }: { id: s
                 </ul>
               )}
             </section>
-            <section className="rounded-card border border-[#d9ecff] bg-[#f5f9ff] p-4">
-              <p className="text-[12.5px] font-semibold text-[#24588f]">Next step</p>
+            <section className="rounded-card border border-[#e4e4e7] bg-[#fafafa] p-4">
+              <p className="text-[12.5px] font-semibold text-[#0a0a0a]">Next step</p>
               <p className="mt-1 text-[12px] leading-relaxed text-secondary">
                 {running
                   ? "Generation is running. You can keep this page open: the timeline updates from real task events."
@@ -374,9 +436,13 @@ export function TransformationWorkspace({ id, initialTab = "overview" }: { id: s
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button type="button" className="btn-primary !py-1.5 text-xs" onClick={() => setTab("output")}>
-                  Inspect output
+                  Inspect output{outputs.length > 1 ? `s (${outputs.length})` : ""}
                 </button>
-                {primaryVersion ? (
+                {uniqueVersionCount > 1 ? (
+                  <button type="button" className="btn-secondary !py-1.5 text-xs" onClick={() => setTab("review")}>
+                    Review and approve all
+                  </button>
+                ) : primaryVersion ? (
                   <Link href={`/review/${primaryVersion.version_id}`} className="btn-secondary !py-1.5 text-xs">
                     Review and approve
                   </Link>
@@ -412,7 +478,7 @@ export function TransformationWorkspace({ id, initialTab = "overview" }: { id: s
             ) : (
               <ul className="mt-3 space-y-2">
                 {sources.map((source) => (
-                  <li key={source.id} className="rounded-xl border border-subtle bg-[#fafcff] p-3">
+                  <li key={source.id} className="rounded-xl border border-subtle bg-[#fafafa] p-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <Link href={`/documents/${source.id}`} className="min-w-0 text-[13px] font-semibold text-primary hover:underline">
                         <span className="block truncate">{source.source_name}</span>
@@ -435,11 +501,11 @@ export function TransformationWorkspace({ id, initialTab = "overview" }: { id: s
               <h2 className="panel-title">Understanding</h2>
               {understanding ? (
                 <dl className="mt-3 grid grid-cols-2 gap-2 text-[12.5px]">
-                  <div className="rounded-lg bg-[#f5f9ff] p-2.5">
+                  <div className="rounded-lg bg-[#fafafa] p-2.5">
                     <dt className="text-[11px] text-secondary">Observations</dt>
                     <dd className="mt-0.5 text-[18px] font-semibold text-primary">{understanding.observation_count}</dd>
                   </div>
-                  <div className="rounded-lg bg-[#f5f9ff] p-2.5">
+                  <div className="rounded-lg bg-[#fafafa] p-2.5">
                     <dt className="text-[11px] text-secondary">Sources covered</dt>
                     <dd className="mt-0.5 text-[18px] font-semibold text-primary">
                       {understanding.sources_with_observations}/{understanding.sources_total}
@@ -474,92 +540,19 @@ export function TransformationWorkspace({ id, initialTab = "overview" }: { id: s
       ) : null}
 
       {tab === "output" ? (
-        <div className="grid gap-5 xl:grid-cols-[300px_minmax(0,1fr)]">
-          <section className="panel !p-3">
-            <h2 className="panel-title px-2 pt-1">Generated artifacts</h2>
-            {artifacts.length === 0 ? (
-              <p className="px-2 py-3 text-[12.5px] text-secondary">
-                {running ? "Artifacts appear when generation finishes." : "No artifacts were generated."}
-              </p>
-            ) : (
-              <ul className="mt-2 space-y-1.5">
-                {artifacts.map((artifact) => (
-                  <li key={artifact.id}>
-                    <button
-                      type="button"
-                      onClick={() => void openPreview(artifact)}
-                      className={`w-full rounded-xl border px-3 py-2.5 text-left transition-colors ${
-                        selectedArtifact === artifact.id
-                          ? "border-[#92c3f2] bg-[#edf6ff]"
-                          : "border-transparent hover:bg-[#f5f9ff]"
-                      }`}
-                    >
-                      <span className="flex items-center justify-between gap-2">
-                        <span className="truncate text-[12.5px] font-semibold text-primary">{artifact.filename}</span>
-                        <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold uppercase text-secondary">
-                          {artifact.format}
-                        </span>
-                      </span>
-                      <span className="mt-1 block text-[11px] text-tertiary">
-                        v{artifact.version} · {formatBytes(artifact.size_bytes)} ·{" "}
-                        {artifact.validation?.valid === false ? "validation issues" : "valid"}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-          <section className="panel">
-            {activeArtifact ? (
-              <>
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h2 className="panel-title truncate">{activeArtifact.filename}</h2>
-                    <p className="mt-1 text-[11.5px] text-tertiary">
-                      {activeArtifact.deliverable_id} · {activeArtifact.mime_type} · content hash {activeArtifact.content_sha256?.slice(0, 12)}…
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <button type="button" className="btn-secondary !py-1.5 text-xs" onClick={() => void download(activeArtifact)}>
-                      <DownloadIcon size={14} /> Download review copy
-                    </button>
-                    {primaryVersion ? (
-                      <Link href={`/review/${primaryVersion.version_id}`} className="btn-primary !py-1.5 text-xs">
-                        Edit, review and approve
-                      </Link>
-                    ) : null}
-                  </div>
-                </div>
-                <div className="mt-4 rounded-xl border border-subtle bg-[#fafcff] p-4">
-                  <p className="section-label">Content preview</p>
-                  {preview ? (
-                    preview.preview_available ? (
-                      <pre className="mt-2 max-h-[520px] overflow-auto whitespace-pre-wrap break-words font-sans text-[13px] leading-relaxed text-primary">
-                        {preview.preview_text}
-                      </pre>
-                    ) : (
-                      <p className="mt-2 text-[12.5px] text-secondary">
-                        A text preview is not available for this format. Download the review copy or open the output detail page.
-                      </p>
-                    )
-                  ) : (
-                    <div className="skeleton mt-2 h-40 w-full" />
-                  )}
-                </div>
-                <div className="mt-3 flex flex-wrap gap-3 text-[12px]">
-                  <Link href={`/outputs/${activeArtifact.id}`} className="link">Open output details</Link>
-                  <Link href={`/transformations/${transformation.id}/result`} className="link">Open result editor view</Link>
-                </div>
-                <p className="mt-3 text-[11.5px] leading-relaxed text-tertiary">
-                  Direct downloads are review copies. Approved export requires human review and approval bound to the exact content hash.
-                </p>
-              </>
-            ) : (
-              <EmptyState title="No artifact selected" description="Generated artifacts will appear here when the transformation finishes." />
-            )}
-          </section>
-        </div>
+        <MultiOutputPanel
+          transformation={transformation}
+          artifacts={artifacts}
+          reviews={reviews}
+          versionDetails={versionDetails}
+          previews={previews}
+          running={running}
+          mode="output"
+          onRefresh={() => load(true)}
+          onRequestPreview={requestPreview}
+          onRevalidateVersion={revalidate}
+          onDownloadSingle={download}
+        />
       ) : null}
 
       {tab === "evidence" ? (
@@ -574,7 +567,7 @@ export function TransformationWorkspace({ id, initialTab = "overview" }: { id: s
             ) : (
               <ul className="mt-3 space-y-2">
                 {claims.slice(0, 12).map((claim) => (
-                  <li key={claim.id} className="rounded-xl border border-subtle bg-[#fafcff] p-3">
+                  <li key={claim.id} className="rounded-xl border border-subtle bg-[#fafafa] p-3">
                     <p className="text-[12.5px] leading-relaxed text-primary">{claim.text}</p>
                     <p className="mt-1.5 text-[11px] text-tertiary">
                       {claim.claim_kind} · origin {claim.origin} · classification {claim.classification}
@@ -641,7 +634,7 @@ export function TransformationWorkspace({ id, initialTab = "overview" }: { id: s
                 const valid = artifact.validation?.valid;
                 const blocked = artifact.security?.release_blocked;
                 return (
-                  <li key={artifact.id} className="rounded-xl border border-subtle bg-[#fafcff] p-4">
+                  <li key={artifact.id} className="rounded-xl border border-subtle bg-[#fafafa] p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <p className="text-[13px] font-semibold text-primary">{artifact.filename}</p>
@@ -653,7 +646,7 @@ export function TransformationWorkspace({ id, initialTab = "overview" }: { id: s
                         <span className={`chip ${valid === false ? "bg-[#fff1f2] text-[#a8434e]" : "bg-[#eaf7f1] text-[#2c9972]"}`}>
                           {valid === false ? "Validation failed" : "Validation passed"}
                         </span>
-                        <span className={`chip ${blocked ? "bg-[#fff1f2] text-[#a8434e]" : "bg-[#edf6ff] text-[#2c5f94]"}`}>
+                        <span className={`chip ${blocked ? "bg-[#fff1f2] text-[#a8434e]" : "bg-[#f4f4f5] text-[#0a0a0a]"}`}>
                           Security: {artifact.security?.outcome ?? artifact.security_status ?? "pending"}
                         </span>
                       </div>
@@ -699,70 +692,32 @@ export function TransformationWorkspace({ id, initialTab = "overview" }: { id: s
       ) : null}
 
       {tab === "review" ? (
-        <div className="grid gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
-          <section className="panel">
-            <h2 className="panel-title">Review and approval state</h2>
-            <p className="mt-1 text-[12.5px] text-secondary">
-              Human review is required before export. Approval is bound to the exact content hash.
-            </p>
-            {reviews.length === 0 ? (
-              <div className="mt-3">
-                <EmptyState
-                  title="No review version yet"
-                  description={
-                    running
-                      ? "A review version is created when generation completes."
-                      : "Review becomes available when a generated content version exists."
-                  }
-                />
-              </div>
-            ) : (
-              <ul className="mt-3 space-y-2">
-                {reviews.map((item) => (
-                  <li key={item.version_id} className="rounded-xl border border-subtle bg-[#fafcff] p-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="truncate text-[13px] font-semibold text-primary">{item.title}</p>
-                        <p className="mt-0.5 text-[11px] text-tertiary">
-                          {item.deliverable_id} · version {item.version_number} · {formatDateTime(item.created_at)}
-                        </p>
-                      </div>
-                      <span className="rounded-full bg-[#edf6ff] px-2.5 py-0.5 text-[11px] font-medium text-[#2c5f94]">
-                        {reviewStatusLabel(item.status)}
-                      </span>
-                    </div>
-                    <div className="mt-2.5 flex flex-wrap gap-2">
-                      <Link href={`/review/${item.version_id}`} className="btn-primary !py-1.5 text-xs">
-                        Open review workspace
-                      </Link>
-                      <Link href={`/review/${item.version_id}#export`} className="btn-secondary !py-1.5 text-xs">
-                        Export
-                      </Link>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-          <aside className="flex flex-col gap-5">
-            <section className="panel">
-              <h2 className="panel-title">What you can do</h2>
-              <ul className="mt-3 space-y-2 text-[12.5px] text-secondary">
-                <li className="flex gap-2"><FileTextIcon size={14} className="mt-0.5 shrink-0 text-[#5a9ad9]" /> Edit the content. Every edit creates a version.</li>
-                <li className="flex gap-2"><SparklesIcon size={14} className="mt-0.5 shrink-0 text-[#5a9ad9]" /> Ask AI to rewrite, shorten, expand or regenerate a section.</li>
-                <li className="flex gap-2"><AlertIcon size={14} className="mt-0.5 shrink-0 text-[#5a9ad9]" /> Inspect evidence, quality and privacy findings.</li>
-                <li className="flex gap-2"><CheckCircleIcon size={14} className="mt-0.5 shrink-0 text-[#5a9ad9]" /> Approve and export only when the output is ready.</li>
-              </ul>
-            </section>
-            <section className="panel">
+        <div className="space-y-5">
+          <MultiOutputPanel
+            transformation={transformation}
+            artifacts={artifacts}
+            reviews={reviews}
+            versionDetails={versionDetails}
+            previews={previews}
+            running={running}
+            mode="review"
+            onRefresh={() => load(true)}
+            onRequestPreview={requestPreview}
+            onRevalidateVersion={revalidate}
+            onDownloadSingle={download}
+          />
+          <section className="panel flex flex-wrap items-center justify-between gap-3">
+            <div>
               <h2 className="panel-title">Approval history</h2>
-              <p className="mt-2 text-[12.5px] text-secondary">Approved and exported versions are listed in Control Center.</p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Link href="/approvals" className="btn-secondary !py-1.5 text-xs">Open approvals</Link>
-                <Link href="/review" className="btn-ghost !py-1.5 text-xs">Review queue</Link>
-              </div>
-            </section>
-          </aside>
+              <p className="mt-1 text-[12.5px] text-secondary">
+                Approved and exported versions are recorded in Control Center. Need section-level rewriting? Use Edit &amp; review on any card above.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Link href="/approvals" className="btn-secondary !py-1.5 text-xs">Open approvals</Link>
+              <Link href="/review" className="btn-ghost !py-1.5 text-xs">Review queue</Link>
+            </div>
+          </section>
         </div>
       ) : null}
     </div>

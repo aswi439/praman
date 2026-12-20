@@ -40,7 +40,7 @@ function StatusGrid({ status }: { status: Record<string, unknown> | null }) {
   return (
     <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
       {entries.map(([label, value]) => (
-        <div key={label} className="rounded-xl border border-subtle bg-[#fafcff] p-3">
+        <div key={label} className="rounded-xl border border-subtle bg-[#fafafa] p-3">
           <p className="text-[11px] text-secondary">{label}</p>
           <p className="mt-0.5 text-[20px] font-semibold text-primary">{String(value ?? 0)}</p>
         </div>
@@ -128,7 +128,7 @@ export function KnowledgeOverview() {
           { label: "Retrieval evaluation", href: "/knowledge/evaluation", body: "Check evaluation coverage and backend gaps." },
           { label: "Evidence center", href: "/evidence", body: "Inspect CES claims, evidence and contradictions." },
         ].map((item) => (
-          <Link key={item.href} href={item.href} className="panel block !p-4 transition-colors hover:border-[#c9e3ff] hover:bg-[#fafcff]">
+          <Link key={item.href} href={item.href} className="panel block !p-4 transition-colors hover:border-[#d4d4d8] hover:bg-[#fafafa]">
             <p className="flex items-center justify-between text-[13px] font-semibold text-primary">
               {item.label} <ArrowRightIcon size={14} className="text-tertiary" />
             </p>
@@ -145,7 +145,7 @@ export function KnowledgeOverview() {
             <ul className="mt-3 space-y-1.5">
               {tasks.slice(0, 8).map((task) => (
                 <li key={task.id}>
-                  <Link href={`/tasks/${task.id}`} className="flex items-center justify-between gap-2 rounded-lg px-2 py-2 hover:bg-[#f5f9ff]">
+                  <Link href={`/tasks/${task.id}`} className="flex items-center justify-between gap-2 rounded-lg px-2 py-2 hover:bg-[#fafafa]">
                     <span className="truncate text-[12.5px] font-medium text-primary">{task.title}</span>
                     <StatusBadge status={task.status} />
                   </Link>
@@ -164,7 +164,7 @@ export function KnowledgeOverview() {
                 ["Contradictions", cesSummary.contradictions.total],
                 ["Entities", cesSummary.entities.total],
               ].map(([label, value]) => (
-                <div key={String(label)} className="rounded-xl border border-subtle bg-[#fafcff] p-3">
+                <div key={String(label)} className="rounded-xl border border-subtle bg-[#fafafa] p-3">
                   <dt className="text-[11px] text-secondary">{label}</dt>
                   <dd className="mt-0.5 text-[20px] font-semibold text-primary">{value}</dd>
                 </div>
@@ -258,7 +258,7 @@ export function KnowledgeSources() {
         ) : (
           <ul className="mt-3 space-y-2">
             {sources.map((source) => (
-              <li key={source.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-subtle bg-[#fafcff] px-3 py-2.5">
+              <li key={source.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-subtle bg-[#fafafa] px-3 py-2.5">
                 <Link href={`/documents/${source.id}`} className="min-w-0 text-[12.5px] font-semibold text-primary hover:underline">
                   <span className="block truncate">{source.source_name}</span>
                   <span className="mt-0.5 block text-[11px] font-normal text-tertiary">{source.source_type} · {source.detected_format ?? "unknown"}</span>
@@ -359,7 +359,7 @@ export function RetrievalPlayground() {
           </div>
           <div>
             <label className="label" htmlFor="rag-topk">Results: {topK}</label>
-            <input id="rag-topk" type="range" min={1} max={20} value={topK} onChange={(event) => setTopK(Number(event.target.value))} className="mt-3 w-full accent-[#5a9ad9]" />
+            <input id="rag-topk" type="range" min={1} max={20} value={topK} onChange={(event) => setTopK(Number(event.target.value))} className="mt-3 w-full accent-[#fb0000]" />
           </div>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -402,7 +402,7 @@ export function RetrievalPlayground() {
         <section className="panel">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="panel-title">Results ({items.length})</h2>
-            <span className="chip bg-[#edf6ff] text-[#2c5f94]">
+            <span className="chip bg-[#f4f4f5] text-[#0a0a0a]">
               {mode === "hybrid" ? "Hybrid retrieval" : mode === "keyword" ? "Keyword retrieval" : "No retrieval mode"}
             </span>
           </div>
@@ -416,7 +416,7 @@ export function RetrievalPlayground() {
           ) : (
             <ol className="mt-3 space-y-2.5">
               {items.map((item, index) => (
-                <li key={item.chunk_id ?? index} className="rounded-xl border border-subtle bg-[#fafcff] p-3.5">
+                <li key={item.chunk_id ?? index} className="rounded-xl border border-subtle bg-[#fafafa] p-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-[12px] font-semibold text-primary">
                       {index + 1}. {item.source_name ?? "Unknown source"}
@@ -548,7 +548,7 @@ export function KnowledgeEvaluation() {
           </div>
           <div>
             <label className="label" htmlFor="eval-topk">Top K: {topK}</label>
-            <input id="eval-topk" type="range" min={1} max={10} value={topK} onChange={(event) => setTopK(Number(event.target.value))} className="mt-3 w-full accent-[#5a9ad9]" />
+            <input id="eval-topk" type="range" min={1} max={10} value={topK} onChange={(event) => setTopK(Number(event.target.value))} className="mt-3 w-full accent-[#fb0000]" />
           </div>
           <div className="flex flex-wrap items-end gap-3 pb-1">
             <label className="flex cursor-pointer items-center gap-1.5 text-[12.5px] text-secondary">
@@ -569,7 +569,7 @@ export function KnowledgeEvaluation() {
         </div>
         <div className="mt-4 space-y-2">
           {cases.map((item, index) => (
-            <div key={index} className="grid gap-2 rounded-xl border border-subtle bg-[#fafcff] p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+            <div key={index} className="grid gap-2 rounded-xl border border-subtle bg-[#fafafa] p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
               <div>
                 <label className="label" htmlFor={`eval-query-${index}`}>Query {index + 1}</label>
                 <input id={`eval-query-${index}`} className="field" value={item.query} onChange={(event) => updateCase(index, { query: event.target.value })} placeholder="What does the document say about…" />
@@ -598,7 +598,7 @@ export function KnowledgeEvaluation() {
           <section className="panel">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="panel-title">Measured results</h2>
-              <span className="chip bg-[#edf6ff] text-[#2c5f94]">
+              <span className="chip bg-[#f4f4f5] text-[#0a0a0a]">
                 {summary.cases} case(s) · {Array.isArray(result.retrieval_modes) ? (result.retrieval_modes as string[]).join(", ") : "none"} · rerank {result.rerank_applied ? "applied" : "not applied"}
               </span>
             </div>
@@ -611,7 +611,7 @@ export function KnowledgeEvaluation() {
                 ["Citation accuracy", summary.citation_accuracy],
                 ["Latency mean / p95", `${summary.latency_ms_mean} / ${summary.latency_ms_p95} ms`],
               ].map(([label, value]) => (
-                <div key={String(label)} className="rounded-xl border border-subtle bg-[#fafcff] p-3">
+                <div key={String(label)} className="rounded-xl border border-subtle bg-[#fafafa] p-3">
                   <p className="text-[11px] text-secondary">{label}</p>
                   <p className="mt-0.5 text-[18px] font-semibold text-primary">{String(value)}</p>
                 </div>
@@ -777,7 +777,7 @@ export function EvidenceCenter() {
               {claims.length === 0 ? <p className="mt-2 text-[12.5px] text-secondary">No claims exist. Build evidence after understanding sources.</p> : (
                 <ul className="mt-3 space-y-2">
                   {claims.slice(0, 20).map((claim) => (
-                    <li key={claim.id} className="rounded-xl border border-subtle bg-[#fafcff] p-3">
+                    <li key={claim.id} className="rounded-xl border border-subtle bg-[#fafafa] p-3">
                       <p className="text-[12.5px] leading-relaxed text-primary">{claim.text}</p>
                       <div className="mt-1.5 flex flex-wrap items-center gap-2">
                         <StatusBadge status={claim.verification_status} />
@@ -818,7 +818,7 @@ export function EvidenceCenter() {
                     {entities.length > 0 ? (
                       <div className="flex flex-wrap gap-1.5">
                         {entities.slice(0, 30).map((entity) => (
-                          <span key={entity.id} className="rounded-full border border-subtle bg-[#fafcff] px-2.5 py-1 text-[11px] text-secondary">
+                          <span key={entity.id} className="rounded-full border border-subtle bg-[#fafafa] px-2.5 py-1 text-[11px] text-secondary">
                             {entity.canonical_name} <span className="text-tertiary">· {entity.entity_type}</span>
                           </span>
                         ))}
@@ -874,14 +874,14 @@ export function EvidenceDetail({ id }: { id: string }) {
         <div className="flex flex-col gap-5">
           <section className="panel">
             <h2 className="panel-title">Evidence text</h2>
-            <p className="mt-3 whitespace-pre-wrap rounded-xl border border-subtle bg-[#fafcff] p-4 text-[13px] leading-relaxed text-primary">{ev.text}</p>
+            <p className="mt-3 whitespace-pre-wrap rounded-xl border border-subtle bg-[#fafafa] p-4 text-[13px] leading-relaxed text-primary">{ev.text}</p>
           </section>
           <section className="panel">
             <h2 className="panel-title">Linked claims ({data.claims.length})</h2>
             {data.claims.length === 0 ? <p className="mt-2 text-[12.5px] text-secondary">No claims link to this evidence.</p> : (
               <ul className="mt-3 space-y-2">
                 {data.claims.map((claim, index) => (
-                  <li key={String(claim.id ?? index)} className="rounded-xl border border-subtle bg-[#fafcff] p-3">
+                  <li key={String(claim.id ?? index)} className="rounded-xl border border-subtle bg-[#fafafa] p-3">
                     <p className="text-[12.5px] text-primary">{String(claim.text ?? "")}</p>
                     <div className="mt-1.5 flex flex-wrap gap-2">
                       <StatusBadge status={String(claim.verification_status ?? "unknown")} />
@@ -897,9 +897,9 @@ export function EvidenceDetail({ id }: { id: string }) {
           <section className="panel">
             <h2 className="panel-title">Location and provenance</h2>
             <p className="mt-1 text-[11px] font-semibold text-secondary">Location</p>
-            <pre className="mt-1 whitespace-pre-wrap rounded-lg bg-[#f5f9ff] p-2.5 font-mono text-[11px] text-secondary">{JSON.stringify(ev.location ?? {}, null, 2)}</pre>
+            <pre className="mt-1 whitespace-pre-wrap rounded-lg bg-[#fafafa] p-2.5 font-mono text-[11px] text-secondary">{JSON.stringify(ev.location ?? {}, null, 2)}</pre>
             <p className="mt-3 text-[11px] font-semibold text-secondary">Provenance</p>
-            <pre className="mt-1 whitespace-pre-wrap rounded-lg bg-[#f5f9ff] p-2.5 font-mono text-[11px] text-secondary">{JSON.stringify(ev.provenance ?? {}, null, 2)}</pre>
+            <pre className="mt-1 whitespace-pre-wrap rounded-lg bg-[#fafafa] p-2.5 font-mono text-[11px] text-secondary">{JSON.stringify(ev.provenance ?? {}, null, 2)}</pre>
           </section>
           <section className="panel">
             <h2 className="panel-title">Record details</h2>
@@ -920,7 +920,7 @@ export function EvidenceDetail({ id }: { id: string }) {
           {context ? (
             <section className="panel">
               <h2 className="panel-title">Source context</h2>
-              <pre className="mt-2 max-h-[240px] overflow-auto whitespace-pre-wrap rounded-lg bg-[#f5f9ff] p-2.5 font-mono text-[10.5px] text-secondary">{JSON.stringify(context, null, 2)}</pre>
+              <pre className="mt-2 max-h-[240px] overflow-auto whitespace-pre-wrap rounded-lg bg-[#fafafa] p-2.5 font-mono text-[10.5px] text-secondary">{JSON.stringify(context, null, 2)}</pre>
             </section>
           ) : null}
         </aside>

@@ -10,13 +10,13 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2.5 rounded-card border border-dashed border-[#c9e3ff] bg-[#fafcff] px-6 py-12 text-center">
-      <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#edf6ff]">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5a9ad9" strokeWidth="1.5" aria-hidden>
+    <div className="flex flex-col items-center justify-center gap-2.5 rounded-2xl border border-dashed border-[#d4d4d8] bg-[#fafafa] px-6 py-12 text-center">
+      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0a0a0a] text-white">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
           <path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z" strokeLinejoin="round" />
         </svg>
       </span>
-      <h3 className="text-[15px] font-semibold text-primary">{title}</h3>
+      <h3 className="panel-title !text-[16px]">{title}</h3>
       <p className="max-w-md text-[13px] text-secondary">{description}</p>
       {action}
     </div>
@@ -35,13 +35,13 @@ export function PageHeader({
   eyebrow?: string;
 }) {
   return (
-    <div className="flex flex-col gap-3 border-b border-subtle pb-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className="flex flex-col gap-3 border-b border-[#e4e4e7] pb-4 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
         {eyebrow ? (
-          <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#3f7fbf]">{eyebrow}</p>
+          <p className="eyebrow">{eyebrow}</p>
         ) : null}
-        <h1 className="mt-0.5 text-[22px] font-semibold tracking-[-0.01em] text-primary">{title}</h1>
-        {description ? <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-secondary">{description}</p> : null}
+        <h1 className="page-title mt-0.5">{title}</h1>
+        {description ? <p className="mt-1 max-w-2xl text-[13.5px] leading-relaxed text-secondary">{description}</p> : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
     </div>

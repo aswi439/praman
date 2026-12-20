@@ -10,14 +10,17 @@ Run: ``python -m services.model_gateway.app`` (uvicorn on 127.0.0.1:8100).
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import sys
+import threading
 import time
 from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
+import anyio
 import uvicorn
 from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
@@ -106,6 +109,31 @@ def create_app(
         detail = {"code": exc.code, "message": exc.detail, **exc.extra}
         return HTTPException(status_code=exc.status, detail=detail)
 
+    cancelled_requests: dict[str, float] = {}
+    cancel_lock = threading.Lock()
+
+    def _prune_cancelled(now: float) -> None:
+        stale = [key for key, expires in cancelled_requests.items() if expires <= now]
+        for key in stale:
+            cancelled_requests.pop(key, None)
+
+    def _mark_cancelled(request_id: str) -> None:
+        now = time.monotonic()
+        with cancel_lock:
+            _prune_cancelled(now)
+            cancelled_requests[request_id] = now + 600.0
+
+    def _is_cancelled_id(request_id: str) -> bool:
+        now = time.monotonic()
+        with cancel_lock:
+            expires = cancelled_requests.get(request_id)
+            if expires is None:
+                return False
+            if expires <= now:
+                cancelled_requests.pop(request_id, None)
+                return False
+            return True
+
     @app.get("/health")
     def health() -> dict[str, Any]:
         models = router.models()
@@ -188,12 +216,47 @@ def create_app(
         }
 
     @app.post("/v1/infer")
-    def infer(request: InferRequest, authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    async def infer(
+        request: InferRequest,
+        http_request: Request,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
         _check_token(authorization)
+        disconnected = False
+
+        async def _watch_disconnect() -> None:
+            nonlocal disconnected
+            try:
+                while not disconnected:
+                    if await http_request.is_disconnected():
+                        disconnected = True
+                        break
+                    await asyncio.sleep(0.25)
+            except asyncio.CancelledError:
+                pass
+            except Exception:  # noqa: BLE001 - best-effort disconnect detection
+                pass
+
+        watcher = asyncio.create_task(_watch_disconnect())
         try:
-            return router.infer(request)
+            return await anyio.to_thread.run_sync(
+                lambda: router.infer(
+                    request,
+                    cancel=lambda: disconnected or _is_cancelled_id(request.request_id),
+                )
+            )
         except RouterError as exc:
             raise _error(exc) from exc
+        finally:
+            watcher.cancel()
+            with suppress(asyncio.CancelledError):
+                await watcher
+
+    @app.post("/v1/requests/{request_id}/cancel")
+    def cancel_request(request_id: str, authorization: str | None = Header(default=None)) -> dict[str, Any]:
+        _check_token(authorization)
+        _mark_cancelled(request_id)
+        return {"request_id": request_id, "cancelled": True}
 
     @app.post("/v1/infer/stream")
     def infer_stream(request: InferRequest, http_request: Request) -> StreamingResponse:
@@ -202,7 +265,10 @@ def create_app(
 
         def frames():
             try:
-                for event in router.stream(request, cancel=lambda: cancelled["value"] or _disconnected(http_request)):
+                for event in router.stream(
+                    request,
+                    cancel=lambda: cancelled["value"] or _disconnected(http_request) or _is_cancelled_id(request.request_id),
+                ):
                     if "delta" in event:
                         yield f"event: token\ndata: {json.dumps({'delta': event['delta']})}\n\n"
                     elif "done" in event:

@@ -66,6 +66,7 @@ export interface DeliverableMeta {
     audiences: string[];
     tones: string[];
     languages: { code: string; label: string }[];
+    summary_languages?: { code: string; label: string }[];
     detail_levels: string[];
     objectives: string[];
     styles: string[];
@@ -108,6 +109,13 @@ export interface ArtifactEntry {
     [key: string]: unknown;
   };
   validation: { valid?: boolean; errors?: unknown[]; [key: string]: unknown };
+  supervisor_assessment?: {
+    needs_admin_review: boolean;
+    admin_approved: boolean;
+    supervisor_can_download: boolean;
+    security_outcome: string;
+    reasons: string[];
+  };
   created_at: string;
   download_url?: string;
   preview_url?: string;
@@ -153,6 +161,21 @@ export interface TransformationRequest {
   error_detail: string | null;
   output_count: number;
   artifact_count: number;
+  created_by?: {
+    id: string;
+    name: string;
+    role: string;
+    emp_id?: string | null;
+    user_id?: string | null;
+  } | null;
+  supervisor_review?: {
+    id: string;
+    status: "PENDING" | "APPROVED" | "REJECTED";
+    decision_note: string;
+    decided_by: string | null;
+    decided_at: string | null;
+    security_reasons: string[];
+  } | null;
   created_at: string;
   started_at: string | null;
   finished_at: string | null;

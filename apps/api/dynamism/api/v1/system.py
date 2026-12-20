@@ -39,7 +39,7 @@ def capabilities(
     enforcer.enforce(Action.SETTINGS_READ)
     registries = get_registries()
     gateway = ModelGatewayClient(get_settings()).status()
-    worker = worker_health()
+    worker = worker_health(session)
     return {
         "build": {"phase": "11", "version": get_settings().app_version},
         "runtime": {

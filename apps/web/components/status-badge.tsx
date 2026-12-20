@@ -11,8 +11,8 @@ const TONES: Record<string, string> = {
 export function StatusBadge({ status, label }: { status: string; label?: string }) {
   const tone = statusTone(status);
   return (
-    <span className={`chip ${TONES[tone]}`} data-tone={tone}>
-      <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" />
+    <span className={`chip shrink-0 whitespace-nowrap ${TONES[tone]}`} data-tone={tone}>
+      <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" />
       {label ?? humanStatus(status)}
     </span>
   );

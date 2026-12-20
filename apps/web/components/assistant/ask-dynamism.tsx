@@ -16,7 +16,9 @@ import {
 import { ApiError, api, streamAssistantMessage } from "@/lib/api";
 import type { Conversation, Message } from "@/lib/types";
 
-import { ArrowRightIcon, ChatIcon, SendIcon, SparklesIcon } from "../icons";
+import { ArrowRightIcon, ChatIcon, SendIcon } from "../icons";
+import { GradientASCII } from "../ui/gradient-ascii";
+import { MeshGradientSVG } from "../ui/shader-svg";
 import { workspaceForPath } from "../workspace-nav";
 
 const CONVERSATION_KEY = "dynamism.ask.conversationId";
@@ -410,19 +412,21 @@ export function useAskDynamism(): AskContextValue {
 
 function AskLauncher() {
   const { open, toggle, pathname } = useAskDynamism();
-  if (pathname === "/assistant" || open) return null;
+  if (pathname === "/assistant" || pathname === "/login" || open) return null;
   return (
     <button
       type="button"
       onClick={toggle}
-      className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full border border-[#c9e3ff] bg-white px-4 py-2.5 text-sm font-semibold text-[#24588f] shadow-[0_10px_30px_rgba(126,181,236,0.35)] transition-transform hover:-translate-y-0.5 hover:bg-[#f5f9ff]"
+      className="group fixed bottom-4 right-5 z-40 flex flex-col items-center focus:outline-none"
       aria-label="Ask DYNAMISM"
       title="Ask DYNAMISM (Ctrl/Cmd + J)"
     >
-      <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#e6f2ff] text-[#3f7fbf]">
-        <SparklesIcon size={15} />
+      <span className="pointer-events-none mb-1 translate-y-1 rounded-full border border-[#0a0a0a] bg-white px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#0a0a0a] opacity-0 shadow-[2px_2px_0_#0a0a0a] transition-all duration-200 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100">
+        Ask DYNAMISM
       </span>
-      Ask DYNAMISM
+      <div className="transition-transform duration-200 group-hover:scale-105 group-active:scale-95">
+        <MeshGradientSVG compact className="w-[58px]" />
+      </div>
     </button>
   );
 }
@@ -434,15 +438,77 @@ function MessageBubble({ message }: { message: Message }) {
   return (
     <div className={`flex ${isUser ? "justify-end" : "justify-start"}`}>
       <div
+        data-role={isUser ? "user" : "assistant"}
         className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed ${
-          isUser ? "rounded-br-md bg-[#e6f2ff] text-[#24415f]" : "rounded-bl-md border border-subtle bg-white text-primary"
+          isUser
+            ? "rounded-br-md border border-[#d60000] bg-[#fb0000] text-white shadow-[0_8px_20px_rgba(251,0,0,0.22)]"
+            : "rounded-bl-md border border-[#e4e4e7] bg-white text-[#0a0a0a] shadow-[0_6px_18px_rgba(10,10,10,0.08)]"
         }`}
       >
-        <p className="whitespace-pre-wrap break-words">{visibleContent}</p>
-        <p className={`mt-1.5 text-[10px] ${isUser ? "text-[#6b8fb5]" : "text-tertiary"}`}>
+        <p data-no-translate="true" className="whitespace-pre-wrap break-words">{visibleContent}</p>
+        <p className={`mt-1.5 text-[10px] ${isUser ? "text-white/80" : "text-[#71717a]"}`}>
           {provider}
           {message.created_at ? ` · ${new Date(message.created_at).toLocaleTimeString()}` : ""}
         </p>
+      </div>
+    </div>
+  );
+}
+
+export function ChatLowerBackdrop() {
+  return (
+    <div
+      data-testid="chat-lower-backdrop"
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-x-0 bottom-0 z-0 h-[25%] overflow-hidden"
+    >
+      {/* Black dome anchored strictly at the bottom (never extending above the red curve) */}
+      <div
+        className="absolute inset-0"
+        style={{
+          background:
+            "radial-gradient(90% 72% at 50% 106%, #0a0a0a 0%, #0a0a0a 44%, rgba(10, 10, 10, 0) 70%), linear-gradient(to top, #0a0a0a 0%, #0a0a0a 16%, rgba(10, 10, 10, 0) 38%)",
+        }}
+      />
+      {/* Red outward half-curve GradientASCII horizon rising cleanly above the bottom black */}
+      <div
+        className="absolute inset-0 overflow-hidden"
+        style={{
+          WebkitMaskImage:
+            "radial-gradient(98% 96% at 50% 100%, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 1) 52%, rgba(0, 0, 0, 0.72) 72%, rgba(0, 0, 0, 0.24) 88%, rgba(0, 0, 0, 0) 100%)",
+          maskImage:
+            "radial-gradient(98% 96% at 50% 100%, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 1) 52%, rgba(0, 0, 0, 0.72) 72%, rgba(0, 0, 0, 0.24) 88%, rgba(0, 0, 0, 0) 100%)",
+        }}
+      >
+        <div
+          className="absolute inset-0 opacity-75 blur-xl"
+          style={{
+            background:
+              "radial-gradient(88% 72% at 50% 94%, rgba(251, 0, 0, 0.45), rgba(239, 68, 68, 0.28) 54%, transparent 86%)",
+          }}
+        />
+        <GradientASCII
+          colors={["#fb0000", "#ef4444", "#ff6b6b", "#fecaca", "#ffffff"]}
+          shape="horizon"
+          characters=" .:+*xX0S8#@"
+          cellSize={11}
+          density={0.88}
+          glyphOpacity={0.95}
+          gradientOpacity={0.76}
+          glow={0.48}
+          depthOfField={0.3}
+          flicker={0.22}
+          softness={0.9}
+          scale={1.0}
+          flow={1.05}
+          speed={0.9}
+          grain={0.08}
+          mouseInteraction
+          scrambleRadius={0.16}
+          clickEffect="wave"
+          intro={false}
+          fontFamily='"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
+        />
       </div>
     </div>
   );
@@ -457,10 +523,10 @@ export function AssistantMessages({ compact = false }: { compact?: boolean }) {
   }, [messages, streaming]);
 
   return (
-    <div ref={scroller} className={`flex-1 space-y-3 overflow-y-auto ${compact ? "p-3.5" : "p-5"}`}>
+    <div ref={scroller} className={`relative z-10 flex-1 space-y-3 overflow-y-auto bg-transparent ${compact ? "p-3.5" : "p-5"}`}>
       {messages.length === 0 && streaming === null ? (
         <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
-          <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#edf6ff] text-[#3f7fbf]">
+          <span className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#e4e4e7] bg-white text-[#fb0000] shadow-sm">
             <ChatIcon size={19} />
           </span>
           <p className="text-sm font-medium text-primary">Ask about DYNAMISM or your work.</p>
@@ -474,14 +540,21 @@ export function AssistantMessages({ compact = false }: { compact?: boolean }) {
       ))}
       {streaming !== null ? (
         <div className="flex justify-start">
-          <div className="max-w-[88%] rounded-2xl rounded-bl-md border border-subtle bg-white px-3.5 py-2.5 text-[13px] leading-relaxed text-primary">
-            <p className="whitespace-pre-wrap break-words">{streaming || "…"}</p>
-            <p className="mt-1.5 text-[10px] text-tertiary">local model · streaming</p>
+          <div
+            data-role="assistant"
+            className="max-w-[88%] rounded-2xl rounded-bl-md border border-[#e4e4e7] bg-white px-3.5 py-2.5 text-[13px] leading-relaxed text-[#0a0a0a] shadow-[0_6px_18px_rgba(10,10,10,0.08)]"
+          >
+            <p data-no-translate="true" className="whitespace-pre-wrap break-words">{streaming || "…"}</p>
+            <p className="mt-1.5 text-[10px] text-[#71717a]">local model · streaming</p>
           </div>
         </div>
       ) : null}
-      {busy && streaming === null ? <p className="text-[11px] text-tertiary">Thinking locally…</p> : null}
-      {error ? <p className="rounded-control bg-[#fff1f2] px-3 py-2 text-xs text-[var(--danger)]">{error}</p> : null}
+      {busy && streaming === null ? (
+        <p className="inline-block rounded-full border border-[#e4e4e7] bg-white/90 px-2.5 py-1 text-[11px] font-medium text-[#52525b] shadow-sm">
+          Thinking locally…
+        </p>
+      ) : null}
+      {error ? <p className="rounded-control border border-[#fecaca] bg-[#fff1f2] px-3 py-2 text-xs text-[var(--danger)]">{error}</p> : null}
     </div>
   );
 }
@@ -496,7 +569,7 @@ export function AssistantComposer({ compact = false }: { compact?: boolean }) {
     await send(text);
   };
   return (
-    <div className={`border-t border-subtle bg-white ${compact ? "p-3" : "p-4"}`}>
+    <div className={`relative z-10 bg-transparent ${compact ? "p-3" : "p-4"}`}>
       {quickPrompts.length > 0 ? (
         <div className="mb-2 flex flex-wrap gap-1.5">
           {quickPrompts.map((prompt) => (
@@ -505,7 +578,7 @@ export function AssistantComposer({ compact = false }: { compact?: boolean }) {
               type="button"
               onClick={() => void submit(prompt)}
               disabled={busy}
-              className="rounded-full border border-[#d9ecff] bg-[#f5f9ff] px-2.5 py-1 text-[11px] font-medium text-[#3a6fa5] transition-colors hover:bg-[#e6f2ff] disabled:opacity-50"
+              className="rounded-full border border-[#e4e4e7] bg-white/95 px-2.5 py-1 text-[11px] font-medium text-[#0a0a0a] shadow-sm backdrop-blur-md transition-colors hover:border-[#fb0000] hover:bg-[#fb0000] hover:text-white disabled:opacity-50"
             >
               {prompt}
             </button>
@@ -514,7 +587,7 @@ export function AssistantComposer({ compact = false }: { compact?: boolean }) {
       ) : null}
       <div className="flex items-end gap-2">
         <textarea
-          className="field mt-0 min-h-[44px] flex-1 resize-none"
+          className="field mt-0 min-h-[44px] flex-1 resize-none border border-white/25 bg-white/95 text-[#0a0a0a] shadow-[0_8px_24px_rgba(0,0,0,0.28)] backdrop-blur-md placeholder:text-[#71717a] focus:border-[#fb0000]"
           placeholder="Ask DYNAMISM…"
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
@@ -528,7 +601,7 @@ export function AssistantComposer({ compact = false }: { compact?: boolean }) {
         />
         <button
           type="button"
-          className="btn-primary h-[44px] shrink-0"
+          className="btn h-[44px] shrink-0 border border-[#fb0000] bg-[#fb0000] font-semibold text-white shadow-[0_4px_14px_rgba(251,0,0,0.35)] hover:border-[#dc2626] hover:bg-[#dc2626] disabled:border-[#fb0000]/60 disabled:bg-[#dc2626]/75 disabled:text-white/90"
           onClick={() => void submit()}
           disabled={busy || !draft.trim()}
         >
@@ -536,16 +609,16 @@ export function AssistantComposer({ compact = false }: { compact?: boolean }) {
           Send
         </button>
       </div>
-      <p className="mt-1.5 text-[10.5px] text-tertiary">Ctrl/Cmd + Enter to send · Ctrl/Cmd + J opens the assistant anywhere.</p>
+      <p className="mt-1.5 text-[10.5px] text-white/75">Ctrl/Cmd + Enter to send · Ctrl/Cmd + J opens the assistant anywhere.</p>
     </div>
   );
 }
 
 export function AssistantActionCard({ action }: { action: NavAction }) {
   return (
-    <div className="mx-3.5 mb-2 flex items-center justify-between gap-3 rounded-xl border border-[#d9ecff] bg-[#f5f9ff] px-3 py-2.5">
+    <div className="relative z-10 mx-3.5 mb-2 flex items-center justify-between gap-3 rounded-xl border border-[#e4e4e7] bg-white/95 px-3 py-2.5 shadow-sm backdrop-blur-sm">
       <div className="min-w-0">
-        <p className="text-xs font-semibold text-[#24588f]">{action.label}</p>
+        <p className="text-xs font-semibold text-[#0a0a0a]">{action.label}</p>
         <p className="truncate text-[11px] text-secondary">{action.description}</p>
       </div>
       <Link href={action.href} className="btn-primary shrink-0 !px-2.5 !py-1.5 text-xs">
@@ -558,30 +631,31 @@ export function AssistantActionCard({ action }: { action: NavAction }) {
 
 function AskSidePanel() {
   const { open, setOpen, suggestedAction, pathname, setError } = useAskDynamism();
-  if (!open || pathname === "/assistant") return null;
+  if (!open || pathname === "/assistant" || pathname === "/login") return null;
   return (
     <div className="fixed inset-x-0 bottom-0 top-0 z-50 flex justify-end sm:inset-auto sm:bottom-5 sm:right-5 sm:top-auto">
       <button
         type="button"
-        className="absolute inset-0 bg-[#29394d]/10 sm:hidden"
+        className="absolute inset-0 bg-[#0a0a0a]/10 sm:hidden"
         aria-label="Close assistant"
         onClick={() => setOpen(false)}
       />
       <section
-        className="fade-up relative flex h-full w-full max-w-[400px] flex-col overflow-hidden border border-subtle bg-surface shadow-popover sm:h-[600px] sm:max-h-[calc(100vh-40px)] sm:rounded-2xl"
+        className="fade-up relative flex h-full w-full max-w-[400px] flex-col overflow-hidden border border-subtle bg-[#f4f4f6] shadow-popover sm:h-[600px] sm:max-h-[calc(100vh-40px)] sm:rounded-2xl"
         aria-label="Ask DYNAMISM chat panel"
       >
-        <header className="flex items-center gap-2.5 border-b border-subtle bg-[#fafcff] px-4 py-3">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#e6f2ff] text-[#3f7fbf]">
-            <SparklesIcon size={16} />
-          </span>
+        <ChatLowerBackdrop />
+        <header className="relative z-20 flex items-center gap-2.5 border-b border-subtle bg-white px-4 py-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center">
+            <MeshGradientSVG compact className="w-7" />
+          </div>
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-primary">Ask DYNAMISM</p>
             <p className="truncate text-[11px] text-tertiary">Local model companion · your page: {pathname}</p>
           </div>
           <Link
             href="/assistant"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-secondary hover:bg-[#edf6ff] hover:text-primary"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-secondary hover:bg-[#f4f4f5] hover:text-primary"
             title="Expand to full assistant"
             aria-label="Expand to full assistant"
             onClick={() => setError(null)}
@@ -592,7 +666,7 @@ function AskSidePanel() {
           </Link>
           <button
             type="button"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-secondary hover:bg-[#edf6ff] hover:text-primary"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-secondary hover:bg-[#f4f4f5] hover:text-primary"
             onClick={() => setOpen(false)}
             aria-label="Close assistant"
             title="Close"

@@ -33,6 +33,28 @@ DEFAULT_DEADLINES_MS = {"interactive": 90_000, "normal": 180_000, "batch": 600_0
 IDEMPOTENCY_SECONDS = 60.0
 HEALTH_CACHE_SECONDS = 10.0
 CONTEXT_MARGIN = 0.75
+OLLAMA_CONTEXT_BUCKETS = (8192, 12288, 16384, 24576, 32768)
+
+
+def _effective_context_tokens(
+    entry: ModelEntry,
+    *,
+    prompt_tokens: int,
+    output_tokens: int,
+    context_budget: int | None,
+) -> int:
+    if context_budget is not None:
+        return min(entry.context_window, context_budget)
+    # Right-size Ollama context windows to the call so a 40k default never
+    # allocates unnecessary KV cache in shared RAM when a smaller GPU-resident
+    # window fits both the prompt and requested output.
+    if entry.runtime == "ollama":
+        for bucket in OLLAMA_CONTEXT_BUCKETS:
+            if bucket >= entry.context_window:
+                break
+            if prompt_tokens <= int(bucket * CONTEXT_MARGIN) and prompt_tokens + max(0, output_tokens) <= bucket:
+                return bucket
+    return entry.context_window
 
 
 class RouterError(Exception):
@@ -220,6 +242,7 @@ class Router:
         model_hint: str | None = None,
         exclude: list[str] | None = None,
         prompt_tokens: int = 0,
+        output_tokens: int = 0,
         context_budget: int | None = None,
     ) -> tuple[list[Candidate], list[dict[str, str]]]:
         excluded = set(exclude or [])
@@ -252,7 +275,12 @@ class Router:
             if not self._installed(entry, adapter, list(health.get("installed") or [])):
                 rejected.append({"model_id": entry.id, "reason": "not_installed"})
                 continue
-            context = min(entry.context_window, context_budget or entry.context_window)
+            context = _effective_context_tokens(
+                entry,
+                prompt_tokens=prompt_tokens,
+                output_tokens=output_tokens,
+                context_budget=context_budget,
+            )
             if prompt_tokens > int(context * CONTEXT_MARGIN):
                 rejected.append({"model_id": entry.id, "reason": "context_too_long"})
                 continue
@@ -350,35 +378,47 @@ class Router:
         error: str,
         *,
         deadline_at: float,
+        cancel: Callable[[], bool] | None = None,
     ) -> dict[str, Any] | None:
         schema = request.response_format.schema_ or {}
+        compact_schema = json.dumps(schema, ensure_ascii=False, separators=(",", ":"))
         messages = [
             Message(
                 role="system",
                 content=(
-                    "Return only JSON that matches this schema. No prose, no markdown.\n"
-                    + json.dumps(schema)[:4000]
+                    "Return only compact, valid JSON matching this schema. No prose, no markdown, "
+                    "and keep string values concise without repeating words or phrases.\n"
+                    + compact_schema[:12000]
                 ),
             ),
-            Message(role="user", content=f"Previous output was invalid: {error}\nFix it.\n{invalid[:4000]}"),
+            Message(role="user", content=f"Previous output was invalid: {error}\nFix it cleanly.\n{invalid[:2500]}"),
         ]
         remaining = max(0.05, deadline_at - time.monotonic())
         try:
             generation = candidate.adapter.generate(
                 candidate.entry.runtime_ref or candidate.entry.name,
                 messages,
-                max_tokens=min(1024, request.constraints.max_output_tokens),
-                temperature=0.0,
+                max_tokens=max(1536, request.constraints.max_output_tokens),
+                temperature=0.15,
                 seed=request.constraints.seed,
                 context_tokens=candidate.context_tokens,
-                response_format={"type": "json", "schema": schema} if schema else {"type": "json"},
+                response_format={"type": "json"},
                 timeout=remaining,
+                cancel=cancel,
             )
         except AdapterError:
             return None
         return {"content": generation.content, "prompt_tokens": generation.prompt_tokens}
 
-    def _structured(self, content: str, request: InferRequest, candidate: Candidate, deadline_at: float) -> Any:
+    def _structured(
+        self,
+        content: str,
+        request: InferRequest,
+        candidate: Candidate,
+        deadline_at: float,
+        *,
+        cancel: Callable[[], bool] | None = None,
+    ) -> Any:
         if request.response_format.type != "json":
             return None
         text = content.strip()
@@ -403,7 +443,9 @@ class Router:
                 error = str(exc)
             else:
                 return parsed
-        repaired = self._repair(candidate, request, text, error, deadline_at=deadline_at)
+        if cancel is not None and cancel():
+            raise RouterError("CANCELLED", 408, "The inference request was cancelled.")
+        repaired = self._repair(candidate, request, text, error, deadline_at=deadline_at, cancel=cancel)
         if repaired is not None:
             try:
                 candidate_parsed = json.loads(repaired["content"])
@@ -435,6 +477,7 @@ class Router:
             model_hint=request.routing.model_hint,
             exclude=request.routing.exclude_models,
             prompt_tokens=prompt_tokens,
+            output_tokens=request.constraints.max_output_tokens,
             context_budget=request.constraints.context_budget_tokens,
         )
         self._require_candidates(candidates, rejected, request.capability)
@@ -464,7 +507,7 @@ class Router:
                             time.sleep(0.2)
                             continue
                         break
-                    parsed = self._structured(result["content"], request, candidate, deadline_at)
+                    parsed = self._structured(result["content"], request, candidate, deadline_at, cancel=cancel)
                     total_ms = (time.perf_counter() - started) * 1000
                     response = {
                         "request_id": request.request_id,
@@ -568,6 +611,7 @@ class Router:
             model_hint=request.routing.model_hint,
             exclude=request.routing.exclude_models,
             prompt_tokens=prompt_tokens,
+            output_tokens=request.constraints.max_output_tokens,
             context_budget=request.constraints.context_budget_tokens,
         )
         try:

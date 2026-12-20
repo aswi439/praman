@@ -42,7 +42,7 @@ def _database_health(session: Session) -> dict[str, object]:
         session.execute(text("SELECT 1"))
     except Exception as exc:  # pragma: no cover - defensive
         return {"status": "unavailable", "detail": f"Database query failed ({type(exc).__name__})."}
-    info = database_health()
+    info = database_health(session)
     return {"status": "ok", "detail": "SQLite is reachable.", **info}
 
 
@@ -50,6 +50,12 @@ def _model_health() -> dict[str, object]:
     settings = get_settings()
     status = ModelGatewayClient(settings).status()
     return {"status": status.status, "detail": status.detail, "models": list(status.models)}
+
+
+@router.get("/health/live")
+async def health_live() -> dict[str, str]:
+    """Instant event-loop liveness probe without touching DB or worker locks."""
+    return {"status": "ok"}
 
 
 @router.get("/health/ready")
@@ -90,7 +96,7 @@ def health(request: Request, session: Session = Depends(db_session)) -> dict[str
     components = {
         "database": _database_health(session),
         "storage": _storage_health(),
-        "worker": worker_health(),
+        "worker": worker_health(session),
         "models": _model_health(),
     }
     app_ok = components["database"]["status"] == "ok"

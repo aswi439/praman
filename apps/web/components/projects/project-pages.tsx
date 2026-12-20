@@ -1,60 +1,101 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { ApiError, api } from "@/lib/api";
 import type { ArtifactEntry, TransformationRequest } from "@/lib/deliverable-types";
-import { formatDateTime } from "@/lib/format";
+import { formatBytes, formatDateTime } from "@/lib/format";
 import type { IngestionSource, Project, Task } from "@/lib/types";
 
 import { EmptyState, ErrorState, GapNotice, LoadingState, PageHeader } from "../empty-state";
 import { ArrowRightIcon, FolderIcon, PlusIcon } from "../icons";
 import { StatusBadge } from "../status-badge";
 import { useToast } from "../toast";
+import GlassFolder, {
+  hashString,
+  type ArtPreset,
+  type FolderArt,
+  type FolderFile,
+} from "../ui/glass-folder-cards";
 
-function ProjectCard({
-  project,
-  taskCount,
-  transformationCount,
-}: {
-  project: Project;
-  taskCount: number;
-  transformationCount: number;
-}) {
-  return (
-    <Link
-      href={`/projects/${project.id}`}
-      className="panel group flex flex-col gap-3 !p-4 transition-colors hover:border-[#c9e3ff] hover:bg-[#fafcff]"
-    >
-      <div className="flex items-start justify-between gap-2">
-        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#edf6ff] text-[#3f7fbf]">
-          <FolderIcon size={17} />
-        </span>
-        <ArrowRightIcon size={15} className="mt-1 text-tertiary transition-transform group-hover:translate-x-0.5" />
-      </div>
-      <div>
-        <p className="text-[14px] font-semibold text-primary">{project.name}</p>
-        <p className="mt-0.5 line-clamp-2 text-[12px] leading-relaxed text-secondary">
-          {project.description || "No description"}
-        </p>
-      </div>
-      <div className="mt-auto flex items-center gap-3 text-[11px] text-tertiary">
-        <span>{taskCount} task{taskCount === 1 ? "" : "s"}</span>
-        <span>·</span>
-        <span>{transformationCount} transformation{transformationCount === 1 ? "" : "s"}</span>
-        <span>·</span>
-        <span>{project.created_at ? new Date(project.created_at).toLocaleDateString() : "—"}</span>
-      </div>
-    </Link>
-  );
+const UPROAR_INK_ART: FolderArt = {
+  style: "marble",
+  colors: ["#fafafa", "#e4e4e7", "#0a0a0a", "#fb0000", "#ffffff"],
+  scale: 0.7,
+  warp: 3.1,
+  angle: -0.5,
+  gloss: 0.45,
+  veins: 0.45,
+};
+
+const FOLDER_THEMES: { art: FolderArt; tone: "light" | "dark"; placement: "bottom-left" | "top-left" }[] = [
+  { art: UPROAR_INK_ART, tone: "light", placement: "bottom-left" },
+  { art: "ember", tone: "dark", placement: "bottom-left" },
+  { art: "glacier", tone: "light", placement: "top-left" },
+  { art: "aurora", tone: "light", placement: "bottom-left" },
+];
+
+const VISUAL_FORMATS = new Set(["png", "jpg", "jpeg", "svg", "webp", "gif", "html"]);
+const SHEET_PRESETS: ArtPreset[] = ["ember", "aurora", "dusk", "glacier", "verdant"];
+
+function buildProjectFiles(tasks: Task[], artifacts: ArtifactEntry[]): FolderFile[] {
+  const seen = new Set<string>();
+  const attachments: FolderFile[] = [];
+  const outputs: FolderFile[] = [];
+
+  for (const task of tasks) {
+    for (const input of task.inputs ?? []) {
+      if (input.kind === "file") {
+        const fileName = input.filename || input.label || "Attachment";
+        const key = `file:${fileName}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        attachments.push({
+          name: fileName,
+          meta: input.size_bytes ? formatBytes(input.size_bytes) : "Attachment",
+          href: `/tasks/${task.id}`,
+        });
+      } else if (input.kind === "url" && input.url) {
+        const key = `url:${input.url}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        attachments.push({
+          name: input.label || input.url,
+          meta: "URL source",
+          href: `/tasks/${task.id}`,
+        });
+      }
+    }
+  }
+
+  // Chronological oldest -> newest so the newest outputs sit at the front of the folder stack
+  const orderedArtifacts = [...artifacts].reverse();
+  for (const artifact of orderedArtifacts) {
+    const key = `out:${artifact.id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const fmt = artifact.format.toLowerCase();
+    const isVisual = VISUAL_FORMATS.has(fmt);
+    outputs.push({
+      name: artifact.filename,
+      meta: `${artifact.format.toUpperCase()} · ${formatBytes(artifact.size_bytes)}`,
+      href: `/outputs/${artifact.id}`,
+      art: isVisual ? SHEET_PRESETS[hashString(artifact.filename) % SHEET_PRESETS.length] : undefined,
+    });
+  }
+
+  return [...attachments, ...outputs];
 }
 
 export function ProjectsList() {
+  const router = useRouter();
   const { notify } = useToast();
   const [projects, setProjects] = useState<Project[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [transformations, setTransformations] = useState<TransformationRequest[]>([]);
+  const [artifacts, setArtifacts] = useState<ArtifactEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState("");
@@ -64,14 +105,16 @@ export function ProjectsList() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [projectResult, taskResult, trResult] = await Promise.all([
+      const [projectResult, taskResult, trResult, artifactResult] = await Promise.all([
         api.listProjects(),
         api.listTasks().catch(() => ({ items: [] })),
         api.listTransformations({ limit: 200 }).catch(() => ({ items: [] })),
+        api.listArtifacts({ limit: 200 }).catch(() => ({ items: [] })),
       ]);
       setProjects(projectResult.items);
       setTasks(taskResult.items);
       setTransformations(trResult.items);
+      setArtifacts(artifactResult.items);
       setError(null);
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : "Cannot reach the API.");
@@ -100,13 +143,14 @@ export function ProjectsList() {
     }
   };
 
-  const taskCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
+  const tasksByProject = useMemo(() => {
+    const map: Record<string, Task[]> = {};
     tasks.forEach((task) => {
-      counts[task.project_id] = (counts[task.project_id] ?? 0) + 1;
+      (map[task.project_id] ??= []).push(task);
     });
-    return counts;
+    return map;
   }, [tasks]);
+
   const trCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     transformations.forEach((item) => {
@@ -114,6 +158,14 @@ export function ProjectsList() {
     });
     return counts;
   }, [transformations]);
+
+  const artifactsByProject = useMemo(() => {
+    const map: Record<string, ArtifactEntry[]> = {};
+    artifacts.forEach((artifact) => {
+      (map[artifact.project_id] ??= []).push(artifact);
+    });
+    return map;
+  }, [artifacts]);
 
   return (
     <div className="page-shell">
@@ -139,15 +191,83 @@ export function ProjectsList() {
         <EmptyState title="No projects yet" description="Create a project above to organise documents, tasks and deliverables." />
       ) : null}
       {!loading && projects.length > 0 ? (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {projects.map((project) => (
-            <ProjectCard
-              key={project.id}
-              project={project}
-              taskCount={taskCounts[project.id] ?? 0}
-              transformationCount={trCounts[project.id] ?? 0}
-            />
-          ))}
+        <div className="relative overflow-hidden rounded-2xl border border-[#d4d4d8] bg-white px-5 pb-10 pt-16 shadow-panel sm:px-8">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 text-[#0a0a0a] opacity-[0.07]"
+            style={{
+              backgroundImage: "radial-gradient(currentColor 1px, transparent 1.3px)",
+              backgroundSize: "22px 22px",
+            }}
+          />
+          <div className="relative grid grid-cols-1 items-start justify-items-center gap-x-10 gap-y-12 md:grid-cols-2 2xl:grid-cols-3">
+            {projects.map((project, index) => {
+              const projectTasks = tasksByProject[project.id] ?? [];
+              const projectArtifacts = artifactsByProject[project.id] ?? [];
+              const projectFiles = buildProjectFiles(projectTasks, projectArtifacts);
+              const transformationCount = trCounts[project.id] ?? 0;
+              const theme = FOLDER_THEMES[index % FOLDER_THEMES.length];
+              const seed = (hashString(project.id) % 97) + 1;
+
+              return (
+                <div key={project.id} className="flex w-full max-w-[340px] flex-col items-center">
+                  <GlassFolder
+                    key={`${project.id}-${projectFiles.length}`}
+                    label={project.name}
+                    meta={`${projectFiles.length} ${projectFiles.length === 1 ? "file" : "files"} · ${projectTasks.length} ${projectTasks.length === 1 ? "task" : "tasks"}`}
+                    tone={theme.tone}
+                    art={theme.art}
+                    seed={seed}
+                    width={340}
+                    action="more"
+                    labelPlacement={theme.placement}
+                    appearDelay={Math.min(index * 70, 350)}
+                    files={projectFiles}
+                    menu={[
+                      {
+                        label: "Open project workspace",
+                        onSelect: () => router.push(`/projects/${project.id}`),
+                      },
+                      {
+                        label: "Project knowledge",
+                        onSelect: () => router.push(`/projects/${project.id}/knowledge`),
+                      },
+                      {
+                        label: "New transformation",
+                        onSelect: () => router.push(`/transformations/new?project=${encodeURIComponent(project.id)}`),
+                      },
+                    ]}
+                  />
+                  <div className="mt-4 flex w-full items-start justify-between gap-3 border-t border-[#e4e4e7] pt-3">
+                    <div className="min-w-0">
+                      <Link
+                        href={`/projects/${project.id}`}
+                        className="block truncate text-[14px] font-bold text-[#0a0a0a] transition-colors hover:text-[#fb0000]"
+                        title={project.name}
+                      >
+                        {project.name}
+                      </Link>
+                      <p className="mt-0.5 line-clamp-1 text-[11.5px] text-[#52525b]">
+                        {project.description || "No description"}
+                      </p>
+                      <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.06em] text-[#71717a]">
+                        {projectArtifacts.length} output{projectArtifacts.length === 1 ? "" : "s"} · {transformationCount} transformation{transformationCount === 1 ? "" : "s"} · {project.created_at ? new Date(project.created_at).toLocaleDateString() : "—"}
+                      </p>
+                    </div>
+                    <Link
+                      href={`/projects/${project.id}`}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#d4d4d8] bg-white px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-[#0a0a0a] transition-colors hover:border-[#0a0a0a] hover:bg-[#0a0a0a] hover:text-white"
+                    >
+                      Open <ArrowRightIcon size={11} />
+                    </Link>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <p className="relative mt-10 text-center font-mono text-[11px] uppercase tracking-[0.18em] text-[#71717a]">
+            Hover to lean · Click folder to inspect attachments & outputs · ··· for project actions
+          </p>
         </div>
       ) : null}
     </div>
@@ -264,7 +384,7 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
               type="button"
               onClick={() => setTab(value)}
               className={`shrink-0 rounded-lg px-3 py-1.5 text-[12.5px] font-medium ${
-                tab === value ? "bg-[#edf6ff] text-[#24588f]" : "text-secondary hover:bg-[#f5f9ff]"
+                tab === value ? "bg-[#f4f4f5] text-[#0a0a0a]" : "text-secondary hover:bg-[#fafafa]"
               }`}
             >
               {label}
@@ -284,7 +404,7 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
                 ["Documents", sources.length],
                 ["Outputs", artifacts.length],
               ].map(([label, value]) => (
-                <div key={String(label)} className="rounded-xl border border-subtle bg-[#fafcff] p-3">
+                <div key={String(label)} className="rounded-xl border border-subtle bg-[#fafafa] p-3">
                   <p className="text-[11px] text-secondary">{label}</p>
                   <p className="mt-0.5 text-[20px] font-semibold text-primary">{value}</p>
                 </div>
@@ -297,7 +417,7 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
               <ul className="mt-2 space-y-1.5">
                 {transformations.slice(0, 5).map((item) => (
                   <li key={item.id}>
-                    <Link href={`/transformations/${item.id}/workspace`} className="flex items-center justify-between gap-2 rounded-lg px-2 py-2 hover:bg-[#f5f9ff]">
+                    <Link href={`/transformations/${item.id}/workspace`} className="flex items-center justify-between gap-2 rounded-lg px-2 py-2 hover:bg-[#fafafa]">
                       <span className="truncate text-[12.5px] font-medium text-primary">
                         {item.request_text || item.deliverable_ids.join(", ") || item.id}
                       </span>
@@ -341,7 +461,7 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
             <ul className="mt-3 space-y-2">
               {tasks.map((task) => (
                 <li key={task.id}>
-                  <Link href={`/tasks/${task.id}`} className="flex items-center justify-between gap-3 rounded-xl border border-subtle bg-[#fafcff] px-3 py-2.5 hover:border-[#c9e3ff]">
+                  <Link href={`/tasks/${task.id}`} className="flex items-center justify-between gap-3 rounded-xl border border-subtle bg-[#fafafa] px-3 py-2.5 hover:border-[#d4d4d8]">
                     <span className="min-w-0">
                       <span className="block truncate text-[13px] font-semibold text-primary">{task.title}</span>
                       <span className="mt-0.5 block text-[11px] text-tertiary">{task.inputs.length} input(s) · {formatDateTime(task.created_at)}</span>
@@ -363,7 +483,7 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
           ) : (
             <ul className="mt-3 space-y-2">
               {transformations.map((item) => (
-                <li key={item.id} className="rounded-xl border border-subtle bg-[#fafcff] p-3">
+                <li key={item.id} className="rounded-xl border border-subtle bg-[#fafafa] p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0">
                       <Link href={`/transformations/${item.id}/workspace`} className="block truncate text-[13px] font-semibold text-primary hover:underline">
@@ -391,7 +511,7 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
             <ul className="mt-3 space-y-2">
               {sources.map((source) => (
                 <li key={source.id}>
-                  <Link href={`/documents/${source.id}`} className="flex items-center justify-between gap-3 rounded-xl border border-subtle bg-[#fafcff] px-3 py-2.5 hover:border-[#c9e3ff]">
+                  <Link href={`/documents/${source.id}`} className="flex items-center justify-between gap-3 rounded-xl border border-subtle bg-[#fafafa] px-3 py-2.5 hover:border-[#d4d4d8]">
                     <span className="min-w-0">
                       <span className="block truncate text-[13px] font-semibold text-primary">{source.source_name}</span>
                       <span className="mt-0.5 block text-[11px] text-tertiary">
@@ -416,7 +536,7 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
             <ul className="mt-3 space-y-2">
               {artifacts.map((artifact) => (
                 <li key={artifact.id}>
-                  <Link href={`/outputs/${artifact.id}`} className="flex items-center justify-between gap-3 rounded-xl border border-subtle bg-[#fafcff] px-3 py-2.5 hover:border-[#c9e3ff]">
+                  <Link href={`/outputs/${artifact.id}`} className="flex items-center justify-between gap-3 rounded-xl border border-subtle bg-[#fafafa] px-3 py-2.5 hover:border-[#d4d4d8]">
                     <span className="min-w-0">
                       <span className="block truncate text-[13px] font-semibold text-primary">{artifact.filename}</span>
                       <span className="mt-0.5 block text-[11px] text-tertiary">{artifact.format} · {artifact.deliverable_id} · v{artifact.version}</span>
@@ -508,7 +628,7 @@ export function ProjectKnowledge({ projectId }: { projectId: string }) {
           ) : (
             <ul className="mt-3 space-y-2">
               {tasks.map((task) => (
-                <li key={task.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-subtle bg-[#fafcff] px-3 py-2.5">
+                <li key={task.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-subtle bg-[#fafafa] px-3 py-2.5">
                   <Link href={`/tasks/${task.id}`} className="min-w-0 text-[13px] font-semibold text-primary hover:underline">
                     <span className="block truncate">{task.title}</span>
                     <span className="mt-0.5 block text-[11px] font-normal text-tertiary">{task.inputs.length} input(s) · {formatDateTime(task.created_at)}</span>
@@ -532,7 +652,7 @@ export function ProjectKnowledge({ projectId }: { projectId: string }) {
                   ["Sources", status.sources],
                   ["Product documents", status.product_documents],
                 ].map(([label, value]) => (
-                  <div key={String(label)} className="rounded-xl border border-subtle bg-[#fafcff] p-2.5">
+                  <div key={String(label)} className="rounded-xl border border-subtle bg-[#fafafa] p-2.5">
                     <dt className="text-[11px] text-secondary">{String(label)}</dt>
                     <dd className="mt-0.5 text-[18px] font-semibold text-primary">{String(value ?? 0)}</dd>
                   </div>

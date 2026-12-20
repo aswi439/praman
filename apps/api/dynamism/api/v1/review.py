@@ -42,6 +42,7 @@ class CommentRequest(BaseModel):
 
 class ApproveRequest(BaseModel):
     note: str = Field(default="", max_length=1000)
+    acknowledge_security_alerts: bool = False
 
 
 class RejectRequest(BaseModel):
@@ -57,6 +58,7 @@ class RegenerateRequest(BaseModel):
 class ExportCreate(BaseModel):
     version_ids: list[str] = Field(min_length=1, max_length=20)
     formats: list[str] | None = Field(default=None, max_length=16)
+    acknowledge_security_alerts: bool = False
 
 
 # --------------------------------------------------------------------------- review reads
@@ -198,7 +200,13 @@ def approve_version(
     session: Session = Depends(db_session),
     enforcer: PolicyEnforcer = Depends(policy),
 ) -> dict[str, object]:
-    return service.approve_version(session, version_id, note=(body.note if body else ""), enforcer=enforcer)
+    return service.approve_version(
+        session,
+        version_id,
+        note=(body.note if body else ""),
+        acknowledge_security_alerts=bool(body.acknowledge_security_alerts) if body else False,
+        enforcer=enforcer,
+    )
 
 
 @router.post("/reviews/{version_id}/reject")
@@ -236,7 +244,11 @@ def create_export(
     enforcer: PolicyEnforcer = Depends(policy),
 ) -> dict[str, object]:
     return service.create_export(
-        session, version_ids=body.version_ids, formats=body.formats, enforcer=enforcer
+        session,
+        version_ids=body.version_ids,
+        formats=body.formats,
+        acknowledge_security_alerts=body.acknowledge_security_alerts,
+        enforcer=enforcer,
     )
 
 

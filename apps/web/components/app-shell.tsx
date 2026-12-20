@@ -1,39 +1,53 @@
 "use client";
 
+import gsap from "gsap";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-import { api } from "@/lib/api";
-import type { Health } from "@/lib/types";
+import { api, getSessionToken } from "@/lib/api";
 
-import { useAskDynamism } from "./assistant/ask-dynamism";
-import { BellIcon, ChevronIcon, MenuIcon, PlusIcon, SparklesIcon } from "./icons";
-import { SearchBox } from "./search-box";
-import { WORKSPACES, workspaceForPath, type WorkspaceNavItem } from "./workspace-nav";
+import { useOptionalAuth } from "./auth/auth-provider";
+import { LanguageSwitcher } from "./i18n/language-provider";
+import { BellIcon, ChevronIcon, LogOutIcon, PlusIcon, SettingsIcon } from "./icons";
+import {
+  KineticAmbientShapes,
+  KineticToggleButton,
+  ensureKineticEase,
+} from "./ui/sterling-gate-kinetic-navigation";
+import { UproarBurstMark } from "./ui/uproar-marketing-hero";
+import { workspaceForPath, workspacesForRole, type WorkspaceNavItem } from "./workspace-nav";
 
 function isChildActive(pathname: string, href: string): boolean {
   if (href.includes("?")) return false;
   if (href === "/dashboard") return pathname === "/dashboard" || pathname === "/";
+  if (href === "/supervisor-portal") return pathname === "/supervisor-portal";
   if (href === "/tasks") return pathname === "/tasks" || pathname.startsWith("/tasks/");
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-function isWorkspaceActive(pathname: string, workspace: WorkspaceNavItem): boolean {
-  return workspaceForPath(pathname)?.id === workspace.id;
+function isWorkspaceActive(pathname: string, workspace: WorkspaceNavItem, role?: "admin" | "supervisor" | null): boolean {
+  return workspaceForPath(pathname, role)?.id === workspace.id;
 }
 
-function Brand({ compact = false }: { compact?: boolean }) {
+function Brand({ compact = false, homeHref = "/dashboard" }: { compact?: boolean; homeHref?: string }) {
   return (
-    <Link href="/dashboard" className="flex items-center gap-2.5" aria-label="DYNAMISM home">
-      <span className="relative flex h-9 w-9 items-center justify-center rounded-[11px] bg-gradient-to-br from-[#b8deff] via-[#92c3f2] to-[#7eb5ec] text-[17px] font-extrabold text-[#1c3a58] shadow-brand">
-        D
-        <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#2c9972]" />
+    <Link href={homeHref} className="flex items-center gap-2.5" aria-label="DYNAMISM home">
+      <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#0a0a0a] bg-white p-1.5 text-[#fb0000] shadow-[2px_2px_0_#0a0a0a]">
+        <UproarBurstMark className="h-full w-full" />
+        <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#15803d]" />
       </span>
       {!compact ? (
         <span className="flex flex-col leading-tight">
-          <span className="text-[16px] font-bold tracking-[-0.01em] text-primary">DYNAMISM</span>
-          <span className="text-[9.5px] font-medium tracking-[0.02em] text-tertiary">AI Transformation Workspace</span>
+          <span
+            className="text-[17px] font-black uppercase tracking-[-0.03em] text-primary"
+            style={{ fontFamily: "'Archivo', sans-serif", fontStretch: "75%" }}
+          >
+            DYNAMISM<sup className="ml-0.5 text-[8.5px] font-semibold">®</sup>
+          </span>
+          <span className="font-mono text-[9px] font-medium uppercase tracking-[0.05em] text-tertiary">
+            AI Transformation
+          </span>
         </span>
       ) : null}
     </Link>
@@ -42,21 +56,49 @@ function Brand({ compact = false }: { compact?: boolean }) {
 
 function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
-  const activeWorkspace = workspaceForPath(pathname);
+  const auth = useOptionalAuth();
+  const role = auth?.user?.role ?? null;
+  const navWorkspaces = workspacesForRole(role);
+  const activeWorkspace = workspaceForPath(pathname, role);
   const [expanded, setExpanded] = useState<string | null>(activeWorkspace?.id ?? null);
+  const navRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    setExpanded(workspaceForPath(pathname)?.id ?? null);
-  }, [pathname]);
+    setExpanded(workspaceForPath(pathname, role)?.id ?? null);
+  }, [pathname, role]);
+
+  useEffect(() => {
+    const root = navRef.current;
+    if (!root || !expanded) return;
+    const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) return;
+
+    const ctx = gsap.context(() => {
+      const children = root.querySelectorAll(`[data-sidebar-children="${expanded}"] a`);
+      if (children.length) {
+        gsap.fromTo(
+          children,
+          { x: -8, opacity: 0 },
+          { x: 0, opacity: 1, duration: 0.28, stagger: 0.03, ease: "power3.out", overwrite: "auto" },
+        );
+      }
+    }, navRef);
+    return () => ctx.revert();
+  }, [expanded]);
 
   return (
-    <nav aria-label="Main navigation" className="mt-4 flex flex-1 flex-col gap-0.5 overflow-y-auto px-3 pb-4">
-      {WORKSPACES.map((workspace) => {
-        const active = isWorkspaceActive(pathname, workspace);
+    <nav ref={navRef} aria-label="Main navigation" className="relative z-10 mt-4 flex flex-1 flex-col gap-0.5 overflow-y-auto px-3 pb-4">
+      {navWorkspaces.map((workspace, idx) => {
+        const active = isWorkspaceActive(pathname, workspace, role);
         const open = expanded === workspace.id;
         const Icon = workspace.icon;
         return (
-          <div key={workspace.id}>
+          <div
+            key={workspace.id}
+            data-kinetic-item=""
+            data-shape={((idx % 5) + 1).toString()}
+            className="menu-list-item"
+          >
             <div className="flex items-center gap-1">
               <Link
                 href={workspace.href}
@@ -68,7 +110,11 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
               >
                 <Icon size={17} />
                 <span className="truncate">{workspace.label}</span>
-                <span className="ml-auto text-[10px] font-semibold tabular-nums text-tertiary">
+                <span
+                  className={`ml-auto font-mono text-[10px] font-semibold tabular-nums ${
+                    active ? "text-[#fb0000]" : "text-tertiary"
+                  }`}
+                >
                   {workspace.number}
                 </span>
               </Link>
@@ -77,15 +123,18 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
                 onClick={() => setExpanded(open ? null : workspace.id)}
                 aria-label={`${open ? "Collapse" : "Expand"} ${workspace.label} navigation`}
                 aria-expanded={open}
-                className={`flex h-8 w-7 shrink-0 items-center justify-center rounded-lg text-tertiary transition-colors hover:bg-[#edf6ff] hover:text-primary ${
-                  open ? "bg-[#edf6ff] text-[#3f7fbf]" : ""
+                className={`flex h-8 w-7 shrink-0 items-center justify-center rounded-lg text-tertiary transition-colors hover:bg-[#f4f4f5] hover:text-primary ${
+                  open ? "bg-[#f4f4f5] text-[#0a0a0a]" : ""
                 }`}
               >
                 <ChevronIcon size={13} className={`transition-transform ${open ? "rotate-90" : ""}`} />
               </button>
             </div>
             {open ? (
-              <div className="mb-1 ml-[22px] mt-0.5 flex flex-col gap-0.5 border-l border-[#e1eaf4] pl-3">
+              <div
+                data-sidebar-children={workspace.id}
+                className="mb-1 ml-[22px] mt-0.5 flex flex-col gap-0.5 border-l border-[#e4e4e7] pl-3"
+              >
                 {workspace.children.map((child) => {
                   const childActive = isChildActive(pathname, child.href);
                   return (
@@ -95,8 +144,8 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
                       onClick={onNavigate}
                       className={`rounded-md px-2 py-1.5 text-[12.5px] transition-colors ${
                         childActive
-                          ? "bg-[#edf6ff] font-medium text-[#24588f]"
-                          : "text-secondary hover:bg-[#f5f9ff] hover:text-primary"
+                          ? "bg-[#fff5f5] font-semibold text-[#fb0000]"
+                          : "text-secondary hover:bg-[#f4f4f5] hover:text-primary"
                       }`}
                     >
                       {child.label}
@@ -113,36 +162,227 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 function SidebarFooter() {
+  const auth = useOptionalAuth();
+  const user = auth?.user;
+  const hasToken = typeof window !== "undefined" && Boolean(getSessionToken());
   return (
-    <div className="mx-3 mb-3 rounded-xl border border-[#d9ecff] bg-[#f5f9ff] px-3 py-2.5">
-      <p className="text-[11.5px] font-semibold text-[#24588f]">Local and private</p>
-      <p className="mt-0.5 text-[10.5px] leading-snug text-secondary">
-        AI inference stays on this machine through the local Model Router.
-      </p>
+    <div className="relative z-10 mx-3 mb-3 space-y-2">
+      {user ? (
+        <div className="rounded-xl border border-[#0a0a0a] bg-white px-3 py-2.5 shadow-[2px_2px_0_#0a0a0a]">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <span
+                className={`inline-block rounded px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-wider ${
+                  user.role === "admin" ? "bg-[#0a0a0a] text-white" : "bg-[#fb0000] text-white"
+                }`}
+              >
+                {user.role}
+              </span>
+              <p className="mt-1 truncate text-[12px] font-semibold text-primary">{user.name}</p>
+              <p className="truncate font-mono text-[10px] text-tertiary">
+                {user.emp_id} · @{user.user_id}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void auth.logout()}
+              className="flex h-8 shrink-0 items-center gap-1 rounded-lg border border-[#e4e4e7] px-2 text-[11px] font-semibold text-primary transition-colors hover:border-[#fb0000] hover:bg-[#fff5f5] hover:text-[#fb0000]"
+              aria-label="Log out"
+              title="Log out"
+            >
+              <LogOutIcon size={14} />
+              <span>Log out</span>
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-[#e4e4e7] bg-white px-3 py-2">
+          <span className="font-mono text-[10px] uppercase tracking-wider text-tertiary">
+            {hasToken || auth?.loading ? "Session active" : "Signed out"}
+          </span>
+          {auth ? (
+            <button
+              type="button"
+              onClick={() => void auth.logout()}
+              className="inline-flex items-center gap-1 rounded-lg border border-[#e4e4e7] px-2 py-1 text-[11px] font-semibold text-primary transition-colors hover:border-[#fb0000] hover:bg-[#fff5f5] hover:text-[#fb0000]"
+              aria-label="Log out"
+            >
+              <LogOutIcon size={13} />
+              <span>Log out</span>
+            </button>
+          ) : (
+            <Link
+              href="/login"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#0a0a0a] px-2 py-1 text-[11px] font-semibold text-primary hover:bg-[#0a0a0a] hover:text-white"
+            >
+              Sign in
+            </Link>
+          )}
+        </div>
+      )}
+      <div className="rounded-xl border border-[#e4e4e7] bg-[#fafafa] px-3 py-2.5">
+        <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[#0a0a0a]">Local and private</p>
+        <p className="mt-0.5 text-[10.5px] leading-snug text-secondary">
+          AI inference stays on this machine through the local Model Router.
+        </p>
+      </div>
     </div>
   );
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menu = useRef<HTMLDivElement>(null);
-  const workspace = workspaceForPath(pathname);
-  const { toggle } = useAskDynamism();
+  const auth = useOptionalAuth();
+  const role = auth?.user?.role ?? null;
+  const isSupervisor = role === "supervisor";
+  const homeHref = isSupervisor ? "/supervisor-portal" : "/dashboard";
+  const createHref = isSupervisor ? "/supervisor-portal/create" : "/transformations/new";
+  const [mounted, setMounted] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const asideRef = useRef<HTMLElement>(null);
+  const overlayRef = useRef<HTMLButtonElement>(null);
+  const firstRender = useRef(true);
 
   useEffect(() => {
-    setDrawerOpen(false);
-    setMenuOpen(false);
+    const isDesktop = window.matchMedia("(min-width: 1024px)").matches;
+    setSidebarOpen(isDesktop);
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && !window.matchMedia("(min-width: 1024px)").matches) {
+      setSidebarOpen(false);
+    }
   }, [pathname]);
 
   useEffect(() => {
-    const onClick = (event: MouseEvent) => {
-      if (menu.current && !menu.current.contains(event.target as Node)) setMenuOpen(false);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && sidebarOpen && !window.matchMedia("(min-width: 1024px)").matches) {
+        setSidebarOpen(false);
+      }
     };
-    window.addEventListener("mousedown", onClick);
-    return () => window.removeEventListener("mousedown", onClick);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [sidebarOpen]);
+
+  // Ambient hover shapes inside the left sidebar
+  useEffect(() => {
+    const aside = asideRef.current;
+    if (!aside) return;
+    ensureKineticEase();
+
+    const cleanups: Array<() => void> = [];
+    const ctx = gsap.context(() => {
+      const items = aside.querySelectorAll(".menu-list-item[data-shape]");
+      const shapesContainer = aside.querySelector(".ambient-background-shapes");
+
+      items.forEach((item) => {
+        const shapeIndex = item.getAttribute("data-shape");
+        const shape = shapesContainer ? shapesContainer.querySelector(`.bg-shape-${shapeIndex}`) : null;
+        if (!shape) return;
+        const shapeEls = shape.querySelectorAll(".shape-element");
+
+        const onEnter = () => {
+          shapesContainer?.querySelectorAll(".bg-shape").forEach((s) => s.classList.remove("active"));
+          shape.classList.add("active");
+          gsap.fromTo(
+            shapeEls,
+            { scale: 0.5, opacity: 0, rotation: -10 },
+            { scale: 1, opacity: 1, rotation: 0, duration: 0.55, stagger: 0.06, ease: "back.out(1.7)", overwrite: "auto" },
+          );
+        };
+        const onLeave = () => {
+          gsap.to(shapeEls, {
+            scale: 0.8,
+            opacity: 0,
+            duration: 0.25,
+            ease: "power2.in",
+            onComplete: () => shape.classList.remove("active"),
+            overwrite: "auto",
+          });
+        };
+
+        item.addEventListener("mouseenter", onEnter);
+        item.addEventListener("mouseleave", onLeave);
+        cleanups.push(() => {
+          item.removeEventListener("mouseenter", onEnter);
+          item.removeEventListener("mouseleave", onLeave);
+        });
+      });
+    }, asideRef);
+
+    return () => {
+      cleanups.forEach((fn) => fn());
+      ctx.revert();
+    };
   }, []);
+
+  // Kinetic left-side open/close animation for the existing left sidebar
+  useEffect(() => {
+    if (!mounted) return;
+    const aside = asideRef.current;
+    if (!aside) return;
+
+    const ease = ensureKineticEase();
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const layers = aside.querySelectorAll("[data-kinetic-layer]");
+    const items = aside.querySelectorAll("[data-kinetic-item]");
+    const overlay = overlayRef.current;
+
+    if (firstRender.current) {
+      firstRender.current = false;
+      gsap.set(aside, {
+        xPercent: sidebarOpen ? 0 : -105,
+        autoAlpha: sidebarOpen ? 1 : 0,
+        pointerEvents: sidebarOpen ? "auto" : "none",
+      });
+      gsap.set(layers, { xPercent: sidebarOpen ? 0 : -101 });
+      if (overlay) {
+        gsap.set(overlay, {
+          autoAlpha: sidebarOpen && !window.matchMedia("(min-width: 1024px)").matches ? 1 : 0,
+          pointerEvents: sidebarOpen && !window.matchMedia("(min-width: 1024px)").matches ? "auto" : "none",
+        });
+      }
+      return;
+    }
+
+    const ctx = gsap.context(() => {
+      const tl = gsap.timeline({ defaults: { ease, overwrite: "auto" } });
+
+      if (sidebarOpen) {
+        tl.set(aside, { autoAlpha: 1, xPercent: 0, pointerEvents: "auto" })
+          .fromTo(
+            layers,
+            { xPercent: -101 },
+            { xPercent: 0, stagger: reduced ? 0 : 0.085, duration: reduced ? 0.01 : 0.52 },
+          )
+          .fromTo(
+            items,
+            { yPercent: reduced ? 0 : 45, rotate: reduced ? 0 : 3, opacity: 0 },
+            { yPercent: 0, rotate: 0, opacity: 1, stagger: reduced ? 0 : 0.03, duration: reduced ? 0.01 : 0.42 },
+            "<+=0.18",
+          );
+        if (overlay && !window.matchMedia("(min-width: 1024px)").matches) {
+          tl.to(overlay, { autoAlpha: 1, pointerEvents: "auto", duration: reduced ? 0.01 : 0.3 }, 0);
+        }
+      } else {
+        tl.to(aside, {
+          xPercent: -105,
+          duration: reduced ? 0.01 : 0.42,
+          onComplete: () => {
+            gsap.set(aside, { autoAlpha: 0, pointerEvents: "none" });
+          },
+        });
+        if (overlay) {
+          tl.to(overlay, { autoAlpha: 0, pointerEvents: "none", duration: reduced ? 0.01 : 0.28 }, 0);
+        }
+      }
+    }, asideRef);
+
+    return () => ctx.revert();
+  }, [mounted, sidebarOpen]);
 
   const isLogin = pathname === "/login";
 
@@ -152,107 +392,109 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="app-canvas min-h-screen">
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[248px] flex-col border-r border-subtle bg-white lg:flex">
-        <div className="px-5 pb-2 pt-5">
-          <Brand />
-          <Link href="/transformations/new" className="btn-primary mt-4 w-full !py-2.5">
+      {/* Mobile backdrop (sits below z-50 left sidebar, above header & dashboard) */}
+      <button
+        ref={overlayRef}
+        type="button"
+        aria-label="Close navigation"
+        onClick={() => setSidebarOpen(false)}
+        className="fixed inset-0 z-40 bg-[#0a0a0a]/35 opacity-0 backdrop-blur-[2px] pointer-events-none lg:hidden"
+      />
+
+      {/* Single existing left sidebar with smooth left kinetic animation */}
+      <aside
+        ref={asideRef}
+        aria-label="Workspace sidebar"
+        className={`fixed inset-y-0 left-0 z-50 flex w-[256px] flex-col overflow-hidden border-r border-[#e4e4e7] bg-white shadow-popover lg:shadow-none ${
+          !mounted ? "max-lg:hidden" : ""
+        }`}
+      >
+        {/* Three left-sliding Sterling Gate kinetic wipe layers in our exact theme */}
+        <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden" aria-hidden="true">
+          <div data-kinetic-layer="" className="absolute inset-0 bg-[#fb0000]" />
+          <div data-kinetic-layer="" className="absolute inset-0 bg-[#0a0a0a]" />
+          <div data-kinetic-layer="" className="absolute inset-0 bg-white" />
+          <KineticAmbientShapes />
+        </div>
+
+        <div className="relative z-10 px-4 pb-2 pt-4">
+          <div className="flex items-center justify-between gap-2">
+            <Brand homeHref={homeHref} />
+            <KineticToggleButton open={sidebarOpen} onClick={() => setSidebarOpen(false)} />
+          </div>
+          <Link
+            href={createHref}
+            className="btn-primary mt-4 w-full !py-2.5"
+            onClick={() => {
+              if (!window.matchMedia("(min-width: 1024px)").matches) setSidebarOpen(false);
+            }}
+          >
             <PlusIcon size={16} />
             New transformation
           </Link>
         </div>
-        <SidebarNav />
+
+        <SidebarNav
+          onNavigate={() => {
+            if (!window.matchMedia("(min-width: 1024px)").matches) setSidebarOpen(false);
+          }}
+        />
         <SidebarFooter />
       </aside>
 
-      {drawerOpen ? (
-        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
-          <button
-            type="button"
-            className="absolute inset-0 bg-[#29394d]/25"
-            aria-label="Close navigation"
-            onClick={() => setDrawerOpen(false)}
-          />
-          <div className="absolute left-0 top-0 flex h-full w-[272px] flex-col border-r border-subtle bg-white shadow-popover">
-            <div className="px-5 pb-2 pt-5">
-              <Brand />
-              <Link href="/transformations/new" className="btn-primary mt-4 w-full !py-2.5" onClick={() => setDrawerOpen(false)}>
-                <PlusIcon size={16} />
-                New transformation
-              </Link>
-            </div>
-            <SidebarNav onNavigate={() => setDrawerOpen(false)} />
-            <SidebarFooter />
-          </div>
-        </div>
-      ) : null}
-
-      <div className="flex min-h-screen flex-col lg:pl-[248px]">
+      <div
+        className={`flex min-h-screen flex-col transition-[padding] duration-500 ease-[cubic-bezier(0.65,0.01,0.05,0.99)] ${
+          sidebarOpen ? "lg:pl-[256px]" : "lg:pl-0"
+        }`}
+      >
         <header className="sticky top-0 z-30 border-b border-subtle bg-white/95 backdrop-blur">
           <div className="flex h-[60px] items-center gap-3 px-4 sm:px-6">
-            <button
-              type="button"
-              className="btn-ghost !px-2 lg:hidden"
-              onClick={() => setDrawerOpen(true)}
-              aria-label="Open navigation"
-            >
-              <MenuIcon size={19} />
-            </button>
-            <div className="hidden min-w-0 flex-col sm:flex">
-              <span className="truncate text-[10.5px] font-semibold uppercase tracking-[0.1em] text-[#3f7fbf]">
-                {workspace ? `${workspace.number} — ${workspace.label}` : "DYNAMISM"}
-              </span>
-              <span className="truncate text-[12px] text-tertiary">
-                {workspace?.description ?? "Local-first AI transformation"}
-              </span>
-            </div>
-            <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
-              <div className="hidden md:block">
-                <SearchBox />
-              </div>
-              <button
-                type="button"
-                onClick={toggle}
-                className="hidden h-9 items-center gap-1.5 rounded-full border border-[#d9ecff] bg-[#f5f9ff] px-3 text-[12.5px] font-medium text-[#2c5f94] transition-colors hover:bg-[#e6f2ff] xl:flex"
-                title="Ask DYNAMISM (Ctrl/Cmd + J)"
-              >
-                <SparklesIcon size={14} />
-                Ask DYNAMISM
-              </button>
-              <SystemPill />
-              <Notifications />
-              <div ref={menu} className="relative">
-                <button
-                  type="button"
-                  onClick={() => setMenuOpen((value) => !value)}
-                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[#c9e3ff] bg-[#edf6ff] text-[12px] font-semibold text-[#24588f]"
-                  aria-label="Profile and workspace menu"
-                  aria-expanded={menuOpen}
+            {!sidebarOpen ? (
+              <KineticToggleButton open={sidebarOpen} onClick={() => setSidebarOpen(true)} />
+            ) : null}
+            <div className="ml-auto flex items-center gap-2">
+              <LanguageSwitcher compact />
+              <Notifications isSupervisor={isSupervisor} />
+              {!isSupervisor ? (
+                <Link
+                  href="/settings"
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[#d4d4d8] bg-white text-secondary transition-colors hover:border-[#0a0a0a] hover:bg-[#fafafa] hover:text-primary"
+                  aria-label="Settings"
+                  title="Settings"
                 >
-                  L
-                </button>
-                {menuOpen ? (
-                  <div className="absolute right-0 top-11 w-56 overflow-hidden rounded-xl border border-subtle bg-surface py-1 shadow-popover">
-                    <p className="px-3 py-2 text-[11px] text-tertiary">Local workspace · no cloud account</p>
-                    <Link href="/settings" className="block px-3 py-2 text-sm text-primary hover:bg-[#edf6ff]">
-                      Settings
-                    </Link>
-                    <Link href="/about" className="block px-3 py-2 text-sm text-primary hover:bg-[#edf6ff]">
-                      About DYNAMISM
-                    </Link>
-                    <Link href="/help" className="block px-3 py-2 text-sm text-primary hover:bg-[#edf6ff]">
-                      Help
-                    </Link>
-                    <div className="my-1 border-t border-subtle" />
-                    <Link href="/login" className="block px-3 py-2 text-sm text-primary hover:bg-[#edf6ff]">
-                      Local access
-                    </Link>
-                  </div>
-                ) : null}
-              </div>
+                  <SettingsIcon size={17} />
+                </Link>
+              ) : null}
+              {auth?.user ? (
+                <div className="flex items-center gap-2">
+                  <span className="hidden items-center gap-1.5 rounded-full border border-[#e4e4e7] bg-[#fafafa] px-2.5 py-1 font-mono text-[10.5px] font-semibold text-[#0a0a0a] sm:inline-flex">
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        auth.user.role === "admin" ? "bg-[#0a0a0a]" : "bg-[#fb0000]"
+                      }`}
+                    />
+                    {auth.user.role.toUpperCase()} · @{auth.user.user_id}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void auth.logout()}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#0a0a0a] bg-white px-3.5 text-xs font-semibold text-[#0a0a0a] transition-colors hover:border-[#fb0000] hover:bg-[#fb0000] hover:text-white"
+                    aria-label="Sign out"
+                    title="Log out"
+                  >
+                    <LogOutIcon size={14} />
+                    <span>Log out</span>
+                  </button>
+                </div>
+              ) : auth ? (
+                <Link
+                  href="/login"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#0a0a0a] bg-white px-3.5 text-xs font-semibold text-[#0a0a0a] transition-colors hover:bg-[#0a0a0a] hover:text-white"
+                >
+                  Sign in
+                </Link>
+              ) : null}
             </div>
-          </div>
-          <div className="border-t border-subtle px-4 py-2 md:hidden">
-            <SearchBox />
           </div>
         </header>
         <main className="app-main min-w-0 flex-1 px-4 pb-24 pt-5 sm:px-6 lg:pb-28">{children}</main>
@@ -261,55 +503,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 }
 
-function SystemPill() {
-  const [health, setHealth] = useState<Health | null>(null);
-  const [error, setError] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    const load = async () => {
-      try {
-        const result = await api.health();
-        if (active) {
-          setHealth(result);
-          setError(false);
-        }
-      } catch {
-        if (active) {
-          setHealth(null);
-          setError(true);
-        }
-      }
-    };
-    void load();
-    const timer = window.setInterval(load, 30000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, []);
-
-  const ready = !error && health?.status === "ok";
-  const label = error ? "API offline" : health ? (ready ? "System ready" : "Needs attention") : "Checking";
-  const tone = error ? "#d35c67" : ready ? "#2c9972" : "#c18a3d";
-
-  return (
-    <Link
-      href="/settings/system"
-      className="flex h-9 items-center gap-2 rounded-full border border-subtle bg-white px-2.5 text-[12px] font-medium text-secondary transition-colors hover:bg-[#f5f9ff]"
-      title={
-        error
-          ? "The API is not reachable. Start the local DYNAMISM stack."
-          : `System status: ${health?.status ?? "unknown"}. Open system configuration for details.`
-      }
-    >
-      <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: tone }} />
-      <span className="hidden lg:inline">{label}</span>
-    </Link>
-  );
-}
-
-function Notifications() {
+function Notifications({ isSupervisor = false }: { isSupervisor?: boolean }) {
   const [pending, setPending] = useState(0);
   const [issues, setIssues] = useState(0);
 
@@ -317,13 +511,24 @@ function Notifications() {
     let active = true;
     const load = async () => {
       try {
-        const [health, queue] = await Promise.all([
-          api.health(),
-          api.reviewQueue({ status: "AWAITING_HUMAN_REVIEW", limit: 50 }).catch(() => null),
-        ]);
-        if (!active) return;
-        setIssues(Object.values(health.components).filter((component) => component.status !== "ok").length);
-        setPending(queue ? queue.count : 0);
+        if (isSupervisor) {
+          const [health, supReviews] = await Promise.all([
+            api.health(),
+            api.listSupervisorReviews({ status: "PENDING", limit: 50 }).catch(() => null),
+          ]);
+          if (!active) return;
+          setIssues(Object.values(health.components).filter((component) => component.status !== "ok").length);
+          setPending(supReviews ? supReviews.count : 0);
+        } else {
+          const [health, queue, supReviews] = await Promise.all([
+            api.health(),
+            api.reviewQueue({ status: "AWAITING_HUMAN_REVIEW", limit: 50 }).catch(() => null),
+            api.listSupervisorReviews({ status: "PENDING", limit: 50 }).catch(() => null),
+          ]);
+          if (!active) return;
+          setIssues(Object.values(health.components).filter((component) => component.status !== "ok").length);
+          setPending((queue ? queue.count : 0) + (supReviews ? supReviews.count : 0));
+        }
       } catch {
         if (active) setIssues(1);
       }
@@ -334,25 +539,30 @@ function Notifications() {
       active = false;
       window.clearInterval(timer);
     };
-  }, []);
+  }, [isSupervisor]);
 
   const badge = pending > 0 ? pending : issues;
   const label =
     pending > 0
-      ? `${pending} version${pending === 1 ? "" : "s"} awaiting review`
+      ? `${pending} item${pending === 1 ? "" : "s"} awaiting review`
       : issues > 0
         ? `${issues} runtime issue${issues === 1 ? "" : "s"}`
         : "Nothing requires attention";
+  const targetHref = isSupervisor
+    ? "/supervisor-portal"
+    : pending > 0
+      ? "/supervisor"
+      : "/settings/system";
   return (
     <Link
-      href={pending > 0 ? "/review" : "/settings/system"}
-      className="relative flex h-9 w-9 items-center justify-center rounded-full border border-subtle bg-white text-secondary transition-colors hover:bg-[#f5f9ff] hover:text-primary"
+      href={targetHref}
+      className="relative flex h-9 w-9 items-center justify-center rounded-full border border-[#d4d4d8] bg-white text-secondary transition-colors hover:border-[#0a0a0a] hover:bg-[#fafafa] hover:text-primary"
       aria-label={`Notifications: ${label}`}
       title={label}
     >
       <BellIcon size={17} />
       {badge > 0 ? (
-        <span className="absolute -right-0.5 -top-0.5 flex h-[16px] min-w-[16px] items-center justify-center rounded-full bg-[#d35c67] px-1 text-[9px] font-bold text-white ring-2 ring-white">
+        <span className="absolute -right-0.5 -top-0.5 flex h-[16px] min-w-[16px] items-center justify-center rounded-full bg-[#fb0000] px-1 text-[9px] font-bold text-white ring-2 ring-white">
           {badge}
         </span>
       ) : null}

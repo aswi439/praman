@@ -92,6 +92,7 @@ LOCAL_ALLOWED = {action for action in Action}
 
 class Role(str, Enum):
     ADMINISTRATOR = "administrator"
+    SUPERVISOR = "supervisor"
     OWNER = "owner"
     SECURITY_OFFICER = "security_officer"
     REVIEWER = "reviewer"
@@ -103,6 +104,7 @@ class Role(str, Enum):
 # Highest classification each role may read. The local principal holds RESTRICTED.
 ROLE_CLEARANCE: dict[str, str] = {
     Role.ADMINISTRATOR.value: Classification.RESTRICTED.value,
+    Role.SUPERVISOR.value: Classification.CONFIDENTIAL.value,
     Role.OWNER.value: Classification.CONFIDENTIAL.value,
     Role.SECURITY_OFFICER.value: Classification.RESTRICTED.value,
     Role.REVIEWER.value: Classification.CONFIDENTIAL.value,
@@ -114,6 +116,25 @@ ROLE_CLEARANCE: dict[str, str] = {
 # Default-deny role sets. A role gets exactly the actions listed, nothing implicit.
 ROLE_ACTIONS: dict[str, frozenset[Action]] = {
     Role.ADMINISTRATOR.value: frozenset(LOCAL_ALLOWED),
+    # A supervisor can create projects, tasks and generate deliverables, but cannot
+    # approve releases/security exceptions or manage control-center settings/supervisors.
+    Role.SUPERVISOR.value: frozenset(
+        READ_ACTIONS
+        | {
+            Action.PROJECT_WRITE,
+            Action.TASK_WRITE,
+            Action.TASK_START,
+            Action.TASK_CANCEL,
+            Action.FILE_WRITE,
+            Action.EVIDENCE_WRITE,
+            Action.ASSISTANT_WRITE,
+            Action.AGENT_RUN,
+            Action.WORKFLOW_WRITE,
+            Action.WORKFLOW_CANCEL,
+            Action.DELIVERABLE_WRITE,
+            Action.REVIEW_REGENERATE,
+        }
+    ),
     # An owner runs projects but cannot change security policy or system settings.
     Role.OWNER.value: frozenset(LOCAL_ALLOWED - {Action.SECURITY_WRITE, Action.SETTINGS_WRITE}),
     # A security officer audits and configures security, but does not write content.
@@ -167,6 +188,8 @@ class Principal:
     # Highest classification this principal may read.
     clearance: str = Classification.RESTRICTED.value
     allowed_actions: frozenset[Action] = field(default_factory=lambda: frozenset(LOCAL_ALLOWED))
+    emp_id: str | None = None
+    user_id: str | None = None
 
     def can(self, action: Action, project_id: str | None = None) -> bool:
         if action not in self.allowed_actions:

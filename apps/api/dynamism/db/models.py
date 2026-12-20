@@ -648,3 +648,10 @@ from .review_models import (  # noqa: E402,F401
     DownloadEvent,
     ReviewComment,
 )
+
+# Phase 12 RBAC accounts, sessions, and supervisor review requests.
+from .auth_models import (  # noqa: E402,F401
+    AuthSession,
+    SupervisorReviewRequest,
+    UserAccount,
+)

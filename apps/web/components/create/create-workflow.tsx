@@ -2,16 +2,17 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { ApiError, api } from "@/lib/api";
 import type { DeliverableEntry, DeliverableMeta } from "@/lib/deliverable-types";
-import { formatBytes } from "@/lib/format";
 import type { Health, ModelsResponse, Project, StoredFile, UrlCheck } from "@/lib/types";
 
-import { EmptyState, LoadingState } from "../empty-state";
-import { CheckCircleIcon, ChevronIcon, FileIcon, LinkIcon, PlusIcon, UploadIcon } from "../icons";
+import { LoadingState } from "../empty-state";
+import { CheckCircleIcon } from "../icons";
 import { useToast } from "../toast";
+import { NotebookOutputStudio } from "./notebook-output-studio";
+import { NotebookSourceStudio } from "./notebook-source-studio";
 
 const DRAFT_KEY = "dynamism.create.draft.v1";
 
@@ -33,6 +34,9 @@ interface DraftState {
   style: string;
   instructions: string;
   exclusions: string;
+  infographicLayout: string;
+  summaryLayout: string;
+  summaryLanguage: string;
 }
 
 const EMPTY_DRAFT: DraftState = {
@@ -51,6 +55,9 @@ const EMPTY_DRAFT: DraftState = {
   style: "neutral",
   instructions: "",
   exclusions: "",
+  infographicLayout: "auto",
+  summaryLayout: "auto",
+  summaryLanguage: "en",
 };
 
 // Older drafts may hold display labels; the API accepts the enum values only.
@@ -69,6 +76,28 @@ function normalizeAudience(value: string): string {
   return AUDIENCE_ALIASES[value] ?? "MANAGEMENT";
 }
 
+const OBJECTIVE_ENUM = ["inform", "explain", "analyse", "recommend", "educate", "communicate", "present", "compare"] as const;
+const VISUAL_SAFE_OBJECTIVES = new Set(["inform", "compare", "analyse", "present", "communicate"]);
+const VISUAL_SAFE_STYLES = new Set(["neutral", "professional", "technical", "educational"]);
+
+function normalizeObjective(value: string, selectedIds: string[] = []): string {
+  const trimmed = value.trim().toLowerCase();
+  const hasVisual = selectedIds.some((id) => id.startsWith("vis."));
+  let resolved: string = "inform";
+  if ((OBJECTIVE_ENUM as readonly string[]).includes(trimmed)) resolved = trimmed;
+  else if (/\b(compar|versus|vs)\b/.test(trimmed)) resolved = "compare";
+  else if (/\b(analy|evaluat|audit|assess)/.test(trimmed)) resolved = "analyse";
+  else if (/\b(explain|walkthrough|how)\b/.test(trimmed)) resolved = "explain";
+  else if (/\b(recommend|propos|advise)\b/.test(trimmed)) resolved = "recommend";
+  else if (/\b(educat|teach|learn|guide|tutorial)\b/.test(trimmed)) resolved = "educate";
+  else if (/\b(present|deck|slide|pitch)\b/.test(trimmed)) resolved = "present";
+  else if (/\b(communicat|announce|share)\b/.test(trimmed)) resolved = "communicate";
+  if (hasVisual && !VISUAL_SAFE_OBJECTIVES.has(resolved)) {
+    return "inform";
+  }
+  return resolved;
+}
+
 const FALLBACK_OPTIONS = {
   audiences: AUDIENCE_ENUM,
   tones: ["professional", "formal", "neutral", "conversational", "persuasive"],
@@ -78,38 +107,21 @@ const FALLBACK_OPTIONS = {
   styles: ["neutral", "analytical", "executive", "narrative", "instructional"],
 };
 
-const STEPS: { id: Step; label: string; hint: string }[] = [
+const ADMIN_STEPS: { id: Step; label: string; hint: string }[] = [
   { id: 1, label: "Sources", hint: "Files, URLs or text" },
   { id: 2, label: "Goal and output", hint: "Deliverable and style" },
   { id: 3, label: "Review and start", hint: "Plan and readiness" },
 ];
 
-function recommendMatching(goal: string, items: DeliverableEntry[]): DeliverableEntry[] {
-  const text = goal.toLowerCase();
-  const rules: { test: RegExp; match: RegExp }[] = [
-    { test: /(presentation|slides?|deck|powerpoint|pptx)/, match: /(presentation|slide|deck)/ },
-    { test: /(social|linkedin|twitter|publication|post)/, match: /(social|linkedin|post|campaign)/ },
-    { test: /(executive|summary|brief|briefing)/, match: /(executive|brief|summary)/ },
-    { test: /(compare|comparison|versus|vs\b)/, match: /(comparison|comparative|matrix)/ },
-    { test: /(technical|report|whitepaper|documentation)/, match: /(technical|report)/ },
-    { test: /(table|spreadsheet|data|csv|xlsx)/, match: /(table|dataset|spreadsheet|matrix)/ },
-    { test: /(training|lesson|course|education)/, match: /(course|lesson|training|handout)/ },
-  ];
-  const selected = new Set<string>();
-  for (const rule of rules) {
-    if (!rule.test.test(text)) continue;
-    items.forEach((item) => {
-      if (selected.size >= 4) return;
-      if (rule.match.test(`${item.id} ${item.name} ${item.purpose ?? ""}`.toLowerCase())) selected.add(item.id);
-    });
-  }
-  if (selected.size === 0) {
-    return items.slice(0, 4);
-  }
-  return items.filter((item) => selected.has(item.id)).slice(0, 6);
-}
+const SUPERVISOR_STEPS: { id: Step; label: string; hint: string }[] = [
+  { id: 1, label: "Inputs", hint: "Upload sources or text" },
+  { id: 2, label: "Goals", hint: "Choose deliverable and style" },
+  { id: 3, label: "Generate", hint: "Create PDF or output" },
+];
 
-export function CreateWorkflow() {
+export function CreateWorkflow({ portalMode = "admin" }: { portalMode?: "admin" | "supervisor" } = {}) {
+  const isSupervisor = portalMode === "supervisor";
+  const stepsList = isSupervisor ? SUPERVISOR_STEPS : ADMIN_STEPS;
   const router = useRouter();
   const params = useSearchParams();
   const { notify } = useToast();
@@ -123,9 +135,6 @@ export function CreateWorkflow() {
   const [newProjectName, setNewProjectName] = useState("");
   const [meta, setMeta] = useState<DeliverableMeta | null>(null);
   const [deliverables, setDeliverables] = useState<DeliverableEntry[]>([]);
-  const [family, setFamily] = useState("");
-  const [search, setSearch] = useState("");
-  const [showAdvanced, setShowAdvanced] = useState(false);
   const [files, setFiles] = useState<StoredFile[]>([]);
   const [urlInput, setUrlInput] = useState("");
   const [urlChecks, setUrlChecks] = useState<Record<string, UrlCheck | "checking">>({});
@@ -136,7 +145,6 @@ export function CreateWorkflow() {
   const [health, setHealth] = useState<Health | null>(null);
   const [models, setModels] = useState<ModelsResponse | null>(null);
   const [loadingData, setLoadingData] = useState(true);
-  const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -213,18 +221,6 @@ export function CreateWorkflow() {
     () => deliverables.filter((item) => draft.selected[item.id]),
     [deliverables, draft.selected],
   );
-  const recommendations = useMemo(
-    () => recommendMatching(`${draft.prompt} ${draft.objective} ${draft.title}`, deliverables),
-    [draft.prompt, draft.objective, draft.title, deliverables],
-  );
-  const filtered = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    return deliverables.filter((item) => {
-      if (family && item.family !== family) return false;
-      if (!term) return true;
-      return `${item.id} ${item.name} ${item.purpose ?? ""} ${item.description ?? ""}`.toLowerCase().includes(term);
-    });
-  }, [deliverables, family, search]);
 
   const options = useMemo(
     () => ({
@@ -233,6 +229,13 @@ export function CreateWorkflow() {
       languages: meta?.options.languages?.length
         ? meta.options.languages
         : FALLBACK_OPTIONS.languages.map((code) => ({ code, label: code.toUpperCase() })),
+      summary_languages: meta?.options.summary_languages?.length
+        ? meta.options.summary_languages
+        : [
+            { code: "en", label: "English" },
+            { code: "hi", label: "Hindi (हिन्दी)" },
+            { code: "te", label: "Telugu (తెలుగు)" },
+          ],
       detail_levels: meta?.options.detail_levels?.length ? meta.options.detail_levels : FALLBACK_OPTIONS.detail_levels,
       styles: meta?.options.styles?.length ? meta.options.styles : FALLBACK_OPTIONS.styles,
     }),
@@ -252,46 +255,40 @@ export function CreateWorkflow() {
     }
   };
 
-  const uploadFiles = async (list: FileList | null) => {
-    if (!list || list.length === 0) return;
-    setUploading(true);
-    setError(null);
-    try {
-      for (const file of Array.from(list)) {
-        const stored = await api.upload(file, draft.projectId || undefined);
-        setFiles((current) =>
-          current.some((item) => item.sha256 === stored.sha256) ? current : [...current, stored],
-        );
-      }
-      notify("Files uploaded and hashed.", "success");
-    } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : "Upload failed.");
-    } finally {
-      setUploading(false);
-    }
+  const addStoredFile = (stored: StoredFile) => {
+    setFiles((current) =>
+      current.some((item) => item.sha256 === stored.sha256) ? current : [stored, ...current],
+    );
   };
 
-  const addUrl = async () => {
-    const value = urlInput.trim();
-    if (!value) return;
-    if (!/^https?:\/\//i.test(value)) {
-      setError("Only http:// and https:// URLs are accepted.");
-      return;
-    }
-    if (draft.urls.includes(value)) return;
-    setError(null);
-    update("urls", [...draft.urls, value]);
-    setUrlInput("");
+  const checkSingleUrl = async (value: string): Promise<boolean> => {
     setUrlChecks((current) => ({ ...current, [value]: "checking" }));
     try {
       const result = await api.checkUrl(value);
       setUrlChecks((current) => ({ ...current, [value]: result }));
+      return Boolean(result.ok);
     } catch (cause) {
       setUrlChecks((current) => ({
         ...current,
         [value]: { ok: false, submitted_url: value, detail: cause instanceof ApiError ? cause.message : "URL check failed." },
       }));
+      return false;
     }
+  };
+
+  const addUrl = async (): Promise<{ url: string; ok: boolean } | null> => {
+    const value = urlInput.trim();
+    if (!value) return null;
+    if (!/^https?:\/\//i.test(value)) {
+      setError("Only http:// and https:// URLs are accepted.");
+      return null;
+    }
+    if (draft.urls.includes(value)) return null;
+    setError(null);
+    update("urls", [value, ...draft.urls]);
+    setUrlInput("");
+    const ok = await checkSingleUrl(value);
+    return { url: value, ok };
   };
 
   const toggleDeliverable = (entry: DeliverableEntry) => {
@@ -312,6 +309,20 @@ export function CreateWorkflow() {
       const formats = current.selected[deliverableId] ?? [];
       const next = formats.includes(format) ? formats.filter((item) => item !== format) : [...formats, format];
       return { ...current, selected: { ...current.selected, [deliverableId]: next.length ? next : formats } };
+    });
+  };
+
+  const setDeliverableFormats = (deliverableId: string, formats: string[] | null, replaceIds: string[] = []) => {
+    setDraft((current) => {
+      const next = { ...current.selected };
+      for (const removeId of replaceIds) delete next[removeId];
+      if (!formats || formats.length === 0) {
+        delete next[deliverableId];
+      } else {
+        if (!next[deliverableId] && Object.keys(next).length >= 4) return current;
+        next[deliverableId] = formats;
+      }
+      return { ...current, selected: next };
     });
   };
 
@@ -375,28 +386,71 @@ export function CreateWorkflow() {
       for (const id of selectedIds) {
         if (draft.selected[id]?.length) formats[id] = draft.selected[id];
       }
+      const normalizedObjective = normalizeObjective(draft.objective || draft.prompt, selectedIds);
+      const effectiveStyle =
+        selectedIds.some((id) => id.startsWith("vis.")) && !VISUAL_SAFE_STYLES.has(draft.style)
+          ? "neutral"
+          : draft.style;
+      const rawObjective = draft.objective.trim();
+      const combinedInstructions = [
+        draft.instructions.trim(),
+        rawObjective && !(OBJECTIVE_ENUM as readonly string[]).includes(rawObjective.toLowerCase())
+          ? `Objective: ${rawObjective}`
+          : "",
+      ]
+        .filter(Boolean)
+        .join("\n\n")
+        .slice(0, 4000);
+      const summaryIds = new Set(["writ.executive_brief", "writ.research_summary", "writ.executive_summary_series"]);
+      const hasSummary = selectedIds.some((id) => summaryIds.has(id));
+      const allSummary = selectedIds.length > 0 && selectedIds.every((id) => summaryIds.has(id));
+      const effectiveSummaryLang = draft.summaryLanguage || "en";
+      const constraints: Record<string, string> = {};
+      if (draft.infographicLayout && draft.infographicLayout !== "auto") {
+        constraints.infographic_layout = draft.infographicLayout;
+      }
+      if (draft.summaryLayout && draft.summaryLayout !== "auto") {
+        constraints.summary_layout = draft.summaryLayout;
+      }
+      if (selectedIds.includes("writ.management_memo")) {
+        constraints.communication_template = "email_letter";
+      }
+      if (selectedIds.includes("vis.social_card")) {
+        constraints.post_layout = "instagram_post";
+      }
+      if (hasSummary && effectiveSummaryLang !== "en") {
+        constraints.summary_language = effectiveSummaryLang;
+      }
       const created = await api.createTransformation({
         project_id: draft.projectId,
         task_id: task.id,
-        request_text: draft.prompt.trim() || draft.objective.trim() || title,
+        request_text: draft.prompt.trim() || rawObjective || title,
         deliverable_ids: selectedIds,
         deliverable_formats: formats,
         audience: normalizeAudience(draft.audience),
         tone: draft.tone,
-        language: draft.language,
+        language: allSummary ? effectiveSummaryLang : draft.language,
         detail_level: draft.detailLevel,
-        style: draft.style,
-        objective: draft.objective.trim(),
-        instructions: draft.instructions.trim(),
+        style: effectiveStyle,
+        objective: normalizedObjective,
+        instructions: combinedInstructions,
         exclusions: draft.exclusions.trim(),
+        output_constraints: Object.keys(constraints).length ? constraints : undefined,
       });
       try {
         window.localStorage.removeItem(DRAFT_KEY);
       } catch {
         // ignore
       }
-      notify("Transformation started. Opening the workspace.", "success");
-      router.push(`/transformations/${created.id}/workspace`);
+      notify(
+        isSupervisor ? "Generation started. Opening supervisor output." : "Transformation started. Opening the workspace.",
+        "success",
+      );
+      router.push(
+        isSupervisor
+          ? `/supervisor-portal/transformations/${created.id}`
+          : `/transformations/${created.id}/workspace`,
+      );
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : "Could not start the transformation.");
       setBusy(false);
@@ -418,19 +472,25 @@ export function CreateWorkflow() {
     <div className="page-shell">
       <div className="flex flex-col gap-3 border-b border-subtle pb-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="eyebrow">CREATE</p>
-          <h1 className="mt-0.5 text-[22px] font-semibold tracking-[-0.01em] text-primary">New transformation</h1>
+          <p className="eyebrow">{isSupervisor ? "SUPERVISOR WORKFLOW" : "CREATE"}</p>
+          <h1 className="mt-0.5 text-[22px] font-semibold tracking-[-0.01em] text-primary">
+            {isSupervisor ? "Inputs, goals and generate" : "New transformation"}
+          </h1>
           <p className="mt-1 max-w-2xl text-[13px] text-secondary">
-            Add source material, choose the deliverable you need, then review the plan before it starts.
+            {isSupervisor
+              ? "Provide your inputs, set the deliverable goal, and generate. Any security-flagged output requires Admin approval before download."
+              : "Add source material, choose the deliverable you need, then review the plan before it starts."}
           </p>
         </div>
-        <Link href="/transformations/new?mode=convert" className="btn-secondary text-xs">
-          Convert a file format instead
-        </Link>
+        {!isSupervisor ? (
+          <Link href="/transformations/new?mode=convert" className="btn-secondary text-xs">
+            Convert a file format instead
+          </Link>
+        ) : null}
       </div>
 
       <ol className="grid gap-2 sm:grid-cols-3" aria-label="Transformation steps">
-        {STEPS.map((item) => {
+        {stepsList.map((item) => {
           const active = step === item.id;
           const done = step > item.id;
           return (
@@ -443,16 +503,16 @@ export function CreateWorkflow() {
                 disabled={item.id > step}
                 className={`flex w-full items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors ${
                   active
-                    ? "border-[#b8deff] bg-[#edf6ff]"
+                    ? "border-[#0a0a0a] bg-[#fff5f5]"
                     : done
-                      ? "border-[#d9ecff] bg-white hover:bg-[#f5f9ff]"
+                      ? "border-[#e4e4e7] bg-white hover:bg-[#fafafa]"
                       : "border-subtle bg-white opacity-70"
                 }`}
                 aria-current={active ? "step" : undefined}
               >
                 <span
                   className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold ${
-                    active || done ? "bg-[#92c3f2] text-[#1c3a58]" : "bg-[#edf6ff] text-secondary"
+                    active || done ? "bg-[#0a0a0a] text-white" : "bg-[#f4f4f5] text-secondary"
                   }`}
                 >
                   {done ? <CheckCircleIcon size={15} /> : item.id}
@@ -474,428 +534,79 @@ export function CreateWorkflow() {
       ) : null}
 
       {step === 1 ? (
-        <div className="grid gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-          <section className="panel">
-            <h2 className="panel-title">1. Source material</h2>
-            <p className="mt-1 text-[12.5px] text-secondary">
-              Add at least one source: a file, a URL or text. You can mix all three.
-            </p>
-
-            <div className="mt-4">
-              <label className="label" htmlFor="create-project">
-                Project
-              </label>
-              <div className="mt-1 flex gap-2">
-                <select
-                  id="create-project"
-                  className="field mt-0"
-                  value={draft.projectId}
-                  onChange={(event) => update("projectId", event.target.value)}
-                >
-                  <option value="">Select a project…</option>
-                  {projects.map((project) => (
-                    <option key={project.id} value={project.id}>
-                      {project.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="mt-2 flex gap-2">
-                <input
-                  className="field mt-0"
-                  placeholder="New project name"
-                  value={newProjectName}
-                  onChange={(event) => setNewProjectName(event.target.value)}
-                  aria-label="New project name"
-                />
-                <button type="button" className="btn-secondary shrink-0" onClick={createProject}>
-                  <PlusIcon size={15} /> Add
-                </button>
-              </div>
-            </div>
-
-            <div className="mt-5 grid gap-4">
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="label">Upload files</span>
-                  <span className="text-[11px] text-tertiary">PDF, DOCX, PPTX, XLSX, MD, TXT, CSV, images</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => fileInput.current?.click()}
-                  onDragOver={(event) => event.preventDefault()}
-                  onDrop={(event) => {
-                    event.preventDefault();
-                    void uploadFiles(event.dataTransfer.files);
-                  }}
-                  disabled={uploading}
-                  className="mt-1 flex w-full items-center justify-between gap-3 rounded-xl border border-dashed border-[#b8deff] bg-[#f8fbff] px-4 py-3.5 text-left transition-colors hover:border-[#92c3f2] hover:bg-[#edf6ff]"
-                >
-                  <span className="flex items-center gap-2.5 text-[13px] text-[#2c5f94]">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-[#5a9ad9]">
-                      <UploadIcon size={16} />
-                    </span>
-                    {uploading ? "Uploading files…" : "Click to choose files, or drop them here"}
-                  </span>
-                  <ChevronIcon size={15} className="text-tertiary" />
-                </button>
-                <input
-                  ref={fileInput}
-                  type="file"
-                  className="sr-only"
-                  multiple
-                  onChange={(event) => {
-                    void uploadFiles(event.target.files);
-                    event.target.value = "";
-                  }}
-                />
-                {files.length > 0 ? (
-                  <ul className="mt-2 space-y-1.5">
-                    {files.map((file) => (
-                      <li
-                        key={file.sha256}
-                        className="flex items-center justify-between gap-2 rounded-lg border border-subtle bg-[#fafcff] px-3 py-2 text-xs"
-                      >
-                        <span className="flex min-w-0 items-center gap-2">
-                          <FileIcon size={14} className="shrink-0 text-[#5a9ad9]" />
-                          <span className="truncate font-medium text-primary">{file.filename}</span>
-                          <span className="shrink-0 text-tertiary">{formatBytes(file.size_bytes)}</span>
-                        </span>
-                        <button
-                          type="button"
-                          className="shrink-0 text-tertiary hover:text-[var(--danger)]"
-                          onClick={() => setFiles((current) => current.filter((item) => item.sha256 !== file.sha256))}
-                        >
-                          Remove
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-              </div>
-
-              <div>
-                <label className="label" htmlFor="create-url">
-                  Add URLs
-                </label>
-                <div className="mt-1 flex gap-2">
-                  <input
-                    id="create-url"
-                    className="field mt-0"
-                    placeholder="https://example.com/report"
-                    value={urlInput}
-                    onChange={(event) => setUrlInput(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") {
-                        event.preventDefault();
-                        void addUrl();
-                      }
-                    }}
-                  />
-                  <button type="button" className="btn-secondary shrink-0" onClick={() => void addUrl()}>
-                    <LinkIcon size={15} /> Add
-                  </button>
-                </div>
-                {draft.urls.length > 0 ? (
-                  <ul className="mt-2 space-y-1.5">
-                    {draft.urls.map((url) => {
-                      const check = urlChecks[url];
-                      const statusText =
-                        !check || check === "checking"
-                          ? "Checking URL policy…"
-                          : check.ok
-                            ? `Accepted${check.host ? ` · ${check.host}` : ""}`
-                            : check.detail ?? "URL rejected by policy.";
-                      const ok = check !== "checking" && check && typeof check === "object" && check.ok;
-                      return (
-                        <li key={url} className="rounded-lg border border-subtle bg-[#fafcff] px-3 py-2 text-xs">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="truncate font-mono text-primary">{url}</span>
-                            <button
-                              type="button"
-                              className="shrink-0 text-tertiary hover:text-[var(--danger)]"
-                              onClick={() => update("urls", draft.urls.filter((item) => item !== url))}
-                            >
-                              Remove
-                            </button>
-                          </div>
-                          <p className={`mt-1 ${ok ? "text-[#2c9972]" : "text-[#9a6b24]"}`}>{statusText}</p>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : (
-                  <p className="mt-1 text-[11px] text-tertiary">
-                    URLs are checked against the local network policy. Retrieval is a separate permissioned action.
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label className="label" htmlFor="create-source-text">
-                  Paste source text
-                </label>
-                <textarea
-                  id="create-source-text"
-                  className="field min-h-[100px] resize-y"
-                  placeholder="Paste the material you want to transform, or leave empty if you uploaded a file."
-                  value={draft.sourceText}
-                  onChange={(event) => update("sourceText", event.target.value)}
-                  maxLength={200000}
-                />
-                <p className="mt-1 text-right text-[11px] text-tertiary">{draft.sourceText.length} characters</p>
-              </div>
-            </div>
-          </section>
-
-          <aside className="flex flex-col gap-4">
-            <section className="panel">
-              <h2 className="panel-title">What do you want to achieve?</h2>
-              <p className="mt-1 text-[12.5px] text-secondary">
-                Describe the goal in your own words. DYNAMISM uses it to suggest deliverables and guide the output.
-              </p>
-              <label className="label mt-3" htmlFor="create-title">
-                Title (optional)
-              </label>
-              <input
-                id="create-title"
-                className="field"
-                placeholder="Quarterly board briefing"
-                value={draft.title}
-                onChange={(event) => update("title", event.target.value)}
-                maxLength={200}
-              />
-              <label className="label mt-3" htmlFor="create-goal">
-                Goal or prompt
-              </label>
-              <textarea
-                id="create-goal"
-                className="field min-h-[110px] resize-y"
-                placeholder="Example: Create a technical report for engineers from the attached architecture document."
-                value={draft.prompt}
-                onChange={(event) => update("prompt", event.target.value)}
-                maxLength={4000}
-              />
-              <label className="label mt-3" htmlFor="create-objective">
-                Objective (optional)
-              </label>
-              <input
-                id="create-objective"
-                className="field"
-                placeholder="Explain the main findings and next steps"
-                value={draft.objective}
-                onChange={(event) => update("objective", event.target.value)}
-                maxLength={500}
-              />
-            </section>
-            <section className="rounded-card border border-[#d9ecff] bg-[#f5f9ff] p-4">
-              <p className="text-[12.5px] font-semibold text-[#24588f]">Ready so far</p>
-              <ul className="mt-2 space-y-1 text-[12px] text-secondary">
-                <li>{files.length} file{files.length === 1 ? "" : "s"} uploaded</li>
-                <li>{draft.urls.length} URL{draft.urls.length === 1 ? "" : "s"} added</li>
-                <li>{draft.sourceText.trim() ? "Source text provided" : "No pasted source text"}</li>
-                <li>{draft.prompt.trim() ? "Goal provided" : "No goal yet"}</li>
-              </ul>
-            </section>
-          </aside>
-        </div>
+        <NotebookSourceStudio
+          projects={projects}
+          projectId={draft.projectId}
+          onProjectChange={(value) => update("projectId", value)}
+          newProjectName={newProjectName}
+          onNewProjectNameChange={setNewProjectName}
+          onCreateProject={createProject}
+          files={files}
+          onAddStoredFile={addStoredFile}
+          onRemoveFile={(sha256) => setFiles((current) => current.filter((item) => item.sha256 !== sha256))}
+          urls={draft.urls}
+          urlInput={urlInput}
+          onUrlInputChange={setUrlInput}
+          urlChecks={urlChecks}
+          onAddUrl={addUrl}
+          onRetryUrl={checkSingleUrl}
+          onRemoveUrl={(url) => update("urls", draft.urls.filter((item) => item !== url))}
+          sourceText={draft.sourceText}
+          onSourceTextChange={(value) => update("sourceText", value)}
+          title={draft.title}
+          onTitleChange={(value) => update("title", value)}
+          prompt={draft.prompt}
+          onPromptChange={(value) => update("prompt", value)}
+          objective={draft.objective}
+          onObjectiveChange={(value) => update("objective", value)}
+          canContinue={canContinueStep1}
+          onContinue={() => setStep(2)}
+          onUploadingChange={setUploading}
+          onError={setError}
+          onNotify={notify}
+        />
       ) : null}
 
       {step === 2 ? (
-        <div className="grid gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-          <section className="panel">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="panel-title">2. Choose the output</h2>
-                <p className="mt-1 text-[12.5px] text-secondary">
-                  Pick one or more deliverables. {deliverables.length} production-ready definitions are available.
-                </p>
-              </div>
-              <span className="chip border border-[#d9ecff] bg-[#edf6ff] text-[#2c5f94]">
-                {selectedIds.length} selected
-              </span>
-            </div>
-
-            {recommendations.length > 0 ? (
-              <div className="mt-4">
-                <p className="section-label">Recommended for your goal</p>
-                <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                  {recommendations.map((entry) => {
-                    const active = Boolean(draft.selected[entry.id]);
-                    return (
-                      <button
-                        key={entry.id}
-                        type="button"
-                        onClick={() => toggleDeliverable(entry)}
-                        className={`rounded-xl border p-3 text-left transition-colors ${
-                          active ? "border-[#92c3f2] bg-[#edf6ff]" : "border-subtle bg-white hover:border-[#c9e3ff] hover:bg-[#f8fbff]"
-                        }`}
-                      >
-                        <span className="flex items-start justify-between gap-2">
-                          <span className="text-[13px] font-semibold text-primary">{entry.name}</span>
-                          {active ? <CheckCircleIcon size={16} className="shrink-0 text-[#3f7fbf]" /> : null}
-                        </span>
-                        <span className="mt-1 block text-[11.5px] leading-snug text-secondary">{entry.purpose}</span>
-                        <span className="mt-1.5 block text-[10.5px] text-tertiary">
-                          {entry.family_label} · {entry.supported_formats.slice(0, 4).join(", ")}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ) : null}
-
-            <div className="mt-5">
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <input
-                  className="field mt-0 flex-1"
-                  placeholder="Search deliverables by name or purpose…"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  aria-label="Search deliverables"
-                />
-                <select className="field mt-0 sm:w-[220px]" value={family} onChange={(event) => setFamily(event.target.value)}>
-                  <option value="">All families</option>
-                  {Array.from(new Map(deliverables.map((item) => [item.family, item.family_label || item.family])).entries()).map(([id, label]) => (
-                    <option key={id} value={id}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="mt-3 max-h-[380px] overflow-y-auto pr-1">
-                {filtered.length === 0 ? (
-                  <EmptyState title="No deliverables match" description="Try another search term or family." />
-                ) : (
-                  <ul className="grid gap-2 sm:grid-cols-2">
-                    {filtered.slice(0, 60).map((entry) => {
-                      const active = Boolean(draft.selected[entry.id]);
-                      return (
-                        <li key={entry.id}>
-                          <button
-                            type="button"
-                            onClick={() => toggleDeliverable(entry)}
-                            className={`w-full rounded-xl border p-3 text-left transition-colors ${
-                              active ? "border-[#92c3f2] bg-[#edf6ff]" : "border-subtle bg-white hover:border-[#c9e3ff] hover:bg-[#f8fbff]"
-                            }`}
-                          >
-                            <span className="flex items-start justify-between gap-2">
-                              <span className="text-[12.5px] font-semibold text-primary">{entry.name}</span>
-                              {active ? <CheckCircleIcon size={15} className="shrink-0 text-[#3f7fbf]" /> : null}
-                            </span>
-                            <span className="mt-0.5 block text-[11px] text-tertiary">{entry.family_label}</span>
-                            <span className="mt-1 block line-clamp-2 text-[11.5px] leading-snug text-secondary">{entry.purpose}</span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </div>
-            </div>
-          </section>
-
-          <aside className="flex flex-col gap-4">
-            <section className="panel">
-              <h2 className="panel-title">Selected deliverables</h2>
-              {selectedEntries.length === 0 ? (
-                <p className="mt-2 text-[12.5px] text-secondary">Select at least one deliverable to continue.</p>
-              ) : (
-                <ul className="mt-3 space-y-3">
-                  {selectedEntries.map((entry) => (
-                    <li key={entry.id} className="rounded-xl border border-[#d9ecff] bg-[#f8fbff] p-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="text-[12.5px] font-semibold text-primary">{entry.name}</p>
-                        <button type="button" className="text-[11px] text-tertiary hover:text-[var(--danger)]" onClick={() => toggleDeliverable(entry)}>
-                          Remove
-                        </button>
-                      </div>
-                      <p className="mt-1 text-[11px] text-tertiary">Output formats</p>
-                      <div className="mt-1.5 flex flex-wrap gap-1.5">
-                        {entry.supported_formats.map((format) => {
-                          const on = (draft.selected[entry.id] ?? []).includes(format);
-                          return (
-                            <button
-                              key={format}
-                              type="button"
-                              onClick={() => toggleFormat(entry.id, format)}
-                              className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                                on ? "border-[#92c3f2] bg-[#d9ecff] text-[#1c3a58]" : "border-subtle bg-white text-secondary hover:bg-[#edf6ff]"
-                              }`}
-                            >
-                              {format}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-
-            <section className="panel">
-              <h2 className="panel-title">Audience and style</h2>
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="label" htmlFor="create-audience">Audience</label>
-                  <select id="create-audience" className="field" value={draft.audience} onChange={(event) => update("audience", event.target.value)}>
-                    {options.audiences.map((value) => <option key={value} value={value}>{value}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="label" htmlFor="create-tone">Tone</label>
-                  <select id="create-tone" className="field" value={draft.tone} onChange={(event) => update("tone", event.target.value)}>
-                    {options.tones.map((value) => <option key={value} value={value}>{value}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="label" htmlFor="create-language">Language</label>
-                  <select id="create-language" className="field" value={draft.language} onChange={(event) => update("language", event.target.value)}>
-                    {options.languages.map((item) => <option key={item.code} value={item.code}>{item.label}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="label" htmlFor="create-detail">Detail level</label>
-                  <select id="create-detail" className="field" value={draft.detailLevel} onChange={(event) => update("detailLevel", event.target.value)}>
-                    {options.detail_levels.map((value) => <option key={value} value={value}>{value}</option>)}
-                  </select>
-                </div>
-              </div>
-              <button type="button" className="mt-3 text-[12px] font-medium text-[#3f7fbf] hover:underline" onClick={() => setShowAdvanced((value) => !value)}>
-                {showAdvanced ? "Hide advanced options" : "Show advanced options"}
-              </button>
-              {showAdvanced ? (
-                <div className="mt-3 grid gap-3">
-                  <div>
-                    <label className="label" htmlFor="create-style">Style</label>
-                    <select id="create-style" className="field" value={draft.style} onChange={(event) => update("style", event.target.value)}>
-                      {options.styles.map((value) => <option key={value} value={value}>{value}</option>)}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="label" htmlFor="create-instructions">Extra instructions</label>
-                    <textarea id="create-instructions" className="field min-h-[64px]" value={draft.instructions} onChange={(event) => update("instructions", event.target.value)} maxLength={4000} placeholder="Add specific requirements or emphasis." />
-                  </div>
-                  <div>
-                    <label className="label" htmlFor="create-exclusions">Exclude</label>
-                    <input id="create-exclusions" className="field" value={draft.exclusions} onChange={(event) => update("exclusions", event.target.value)} maxLength={1000} placeholder="Topics, claims or sections to leave out" />
-                  </div>
-                </div>
-              ) : null}
-            </section>
-          </aside>
-        </div>
+        <NotebookOutputStudio
+          deliverables={deliverables}
+          selected={draft.selected}
+          onSetDeliverableFormats={setDeliverableFormats}
+          onToggleDeliverable={toggleDeliverable}
+          onToggleFormat={toggleFormat}
+          audience={draft.audience}
+          tone={draft.tone}
+          language={draft.language}
+          detailLevel={draft.detailLevel}
+          style={draft.style}
+          instructions={draft.instructions}
+          exclusions={draft.exclusions}
+          infographicLayout={draft.infographicLayout}
+          summaryLayout={draft.summaryLayout}
+          summaryLanguage={draft.summaryLanguage}
+          sourceCount={sourceCount}
+          promptGoal={draft.prompt}
+          options={options}
+          onUpdateField={(field, value) => update(field, value)}
+          onChangeInfographicLayout={(value) => update("infographicLayout", value)}
+          onChangeSummaryLayout={(value) => update("summaryLayout", value)}
+          onChangeSummaryLanguage={(value) => update("summaryLanguage", value)}
+          onContinueToReview={() => setStep(3)}
+          onNotify={notify}
+        />
       ) : null}
 
       {step === 3 ? (
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
           <section className="panel">
-            <h2 className="panel-title">3. Review the plan</h2>
-            <p className="mt-1 text-[12.5px] text-secondary">Check what DYNAMISM will process and create before it starts.</p>
+            <h2 className="panel-title">{isSupervisor ? "3. Generate output" : "3. Review the plan"}</h2>
+            <p className="mt-1 text-[12.5px] text-secondary">
+              {isSupervisor
+                ? "Confirm your inputs and goals to generate your PDF or deliverable locally."
+                : "Check what DYNAMISM will process and create before it starts."}
+            </p>
             <div className="mt-4 grid gap-4 md:grid-cols-2">
-              <div className="rounded-xl border border-subtle bg-[#fafcff] p-4">
+              <div className="rounded-xl border border-subtle bg-[#fafafa] p-4">
                 <p className="section-label">Sources</p>
                 <p className="mt-1.5 text-[13px] font-semibold text-primary">
                   {files.length + draft.urls.length + (draft.sourceText.trim() ? 1 : 0)} source item(s)
@@ -908,7 +619,7 @@ export function CreateWorkflow() {
                 </ul>
                 <p className="mt-2 text-[11px] text-tertiary">Project: {projects.find((item) => item.id === draft.projectId)?.name ?? "—"}</p>
               </div>
-              <div className="rounded-xl border border-subtle bg-[#fafcff] p-4">
+              <div className="rounded-xl border border-subtle bg-[#fafafa] p-4">
                 <p className="section-label">Outputs</p>
                 <ul className="mt-2 space-y-2 text-[12.5px]">
                   {selectedEntries.map((entry) => (
@@ -921,7 +632,12 @@ export function CreateWorkflow() {
                   ))}
                 </ul>
                 <p className="mt-3 text-[11.5px] text-secondary">
-                  Audience: {draft.audience} · Tone: {draft.tone} · Language: {draft.language} · Detail: {draft.detailLevel}
+                  {(() => {
+                    const sumIds = new Set(["writ.executive_brief", "writ.research_summary", "writ.executive_summary_series"]);
+                    const allSum = selectedIds.length > 0 && selectedIds.every((id) => sumIds.has(id));
+                    const shownLang = allSum ? draft.summaryLanguage || "en" : draft.language;
+                    return `Audience: ${draft.audience} · Tone: ${draft.tone} · Language: ${shownLang} · Detail: ${draft.detailLevel}`;
+                  })()}
                 </p>
               </div>
             </div>
@@ -930,7 +646,7 @@ export function CreateWorkflow() {
               <ol className="mt-2 grid gap-2 sm:grid-cols-3">
                 {["Ingest and extract sources", "Understand and build evidence", "Generate deliverables and validate files"].map((stage, index) => (
                   <li key={stage} className="rounded-xl border border-subtle px-3 py-2.5 text-[12px] text-secondary">
-                    <span className="mr-1.5 font-semibold text-[#3f7fbf]">{index + 1}</span>
+                    <span className="mr-1.5 font-semibold text-[#fb0000]">{index + 1}</span>
                     {stage}
                   </li>
                 ))}
@@ -940,10 +656,10 @@ export function CreateWorkflow() {
               </p>
             </div>
             {busy ? (
-              <div className="mt-4 rounded-xl border border-[#d9ecff] bg-[#f5f9ff] px-4 py-3">
-                <p className="text-[12.5px] font-semibold text-[#24588f]">{phase || "Working…"}</p>
-                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#d9ecff]">
-                  <div className="h-full w-1/3 animate-pulse rounded-full bg-[#7eb5ec]" />
+              <div className="mt-4 rounded-xl border border-[#e4e4e7] bg-[#fafafa] px-4 py-3">
+                <p className="text-[12.5px] font-semibold text-[#0a0a0a]">{phase || "Working…"}</p>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#e4e4e7]">
+                  <div className="h-full w-1/3 animate-pulse rounded-full bg-[#fb0000]" />
                 </div>
               </div>
             ) : null}
@@ -995,10 +711,12 @@ export function CreateWorkflow() {
                 onClick={() => void startTransformation()}
                 disabled={busy || !draft.projectId || sourceCount === 0 || selectedIds.length === 0}
               >
-                {busy ? "Starting…" : "Start transformation"}
+                {busy ? "Generating…" : isSupervisor ? "Generate output" : "Start transformation"}
               </button>
               <p className="mt-2 text-center text-[11px] text-tertiary">
-                You can edit, review and export in the transformation workspace.
+                {isSupervisor
+                  ? "If a security reason is detected, you can request Admin review before downloading."
+                  : "You can edit, review and export in the transformation workspace."}
               </p>
             </section>
           </aside>
@@ -1020,7 +738,7 @@ export function CreateWorkflow() {
               type="button"
               className="btn-primary"
               onClick={() => setStep((current) => ((current + 1) as Step))}
-              disabled={step === 1 ? !canContinueStep1 : !canContinueStep2}
+              disabled={step === 1 ? !canContinueStep1 || uploading : !canContinueStep2}
             >
               Continue
             </button>

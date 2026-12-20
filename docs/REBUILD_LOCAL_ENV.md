@@ -20,6 +20,16 @@ your machine only:
 | `.run/` | empty | Local process files | Created when the app starts |
 | Ollama models | about 2.8 GB | Stored in the Ollama app, not in this folder | `ollama pull` in step 5 |
 
+## Quick all-in-one rebuild (Windows 11)
+
+To restore all Python environments, Node packages, media/PDF/DOCX libraries, local Hugging Face weights, and Ollama models in one command:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\rebuild_full.ps1
+```
+
+(Pass `-CpuOnly` on machines without an NVIDIA GPU.)
+
 ## 1. Base setup (Python + frontend + database)
 
 Needs Python 3.12+, Node.js 20+ and git.

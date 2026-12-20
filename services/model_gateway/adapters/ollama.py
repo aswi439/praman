@@ -45,7 +45,8 @@ class OllamaAdapter:
         self.probe_timeout = probe_timeout
 
     def _client(self, timeout: float | None = None) -> httpx.Client:
-        return httpx.Client(base_url=self.endpoint, timeout=timeout or self.probe_timeout)
+        # Loopback inference must bypass any ambient HTTP(S)_PROXY in the host shell.
+        return httpx.Client(base_url=self.endpoint, timeout=timeout or self.probe_timeout, trust_env=False)
 
     def health(self) -> dict[str, Any]:
         try:
@@ -134,7 +135,10 @@ class OllamaAdapter:
         payload: dict[str, Any] = {
             "model": model,
             "messages": [message.to_dict() for message in messages],
-            "stream": False,
+            # Always stream internally from Ollama even for non-streaming `/v1/infer`
+            # calls so client/timeout cancellation can close the socket and abort GPU
+            # decoding immediately instead of leaving orphan work queued on the card.
+            "stream": True,
             # Hybrid reasoning models spend the token budget on thinking and return an
             # empty answer. The router does not need a chain of thought, so it is off.
             "think": False,
@@ -142,40 +146,69 @@ class OllamaAdapter:
                 "temperature": temperature,
                 "num_predict": max_tokens,
                 "num_ctx": context_tokens,
+                "repeat_penalty": 1.15,
+                "repeat_last_n": 128,
             },
         }
         if seed is not None:
             payload["options"]["seed"] = seed
         if response_format and response_format.get("type") == "json":
             schema = response_format.get("schema")
-            # Ollama accepts a full JSON schema in `format` and constrains decoding to it.
-            payload["format"] = schema if isinstance(schema, dict) else "json"
+            # Ollama's GBNF schema compiler enters token-repetition loops on large nested schemas;
+            # use grammar mode for compact schemas and JSON mode + router validation for large schemas.
+            if isinstance(schema, dict) and len(json.dumps(schema, separators=(",", ":"))) <= 2000:
+                payload["format"] = schema
+            else:
+                payload["format"] = "json"
         started = time.perf_counter()
+        pieces: list[str] = []
+        first_token_ms: float | None = None
+        final_chunk: dict[str, Any] = {}
         try:
-            with self._client(timeout=timeout) as client:
-                response = client.post("/api/chat", json=payload)
+            if cancel is not None and cancel():
+                raise AdapterError("CANCELLED", "The request was cancelled.")
+            with (
+                self._client(timeout=timeout) as client,
+                client.stream("POST", "/api/chat", json=payload) as response,
+            ):
+                if response.status_code == 404:
+                    raise AdapterError("MODEL_NOT_INSTALLED", f"Model {model!r} is not installed.")
+                if response.status_code >= 500:
+                    raise AdapterError("RUNTIME_ERROR", f"Ollama returned HTTP {response.status_code}.", retryable=True)
+                if response.status_code != 200:
+                    raise AdapterError("RUNTIME_ERROR", f"Ollama returned HTTP {response.status_code}.")
+                for line in response.iter_lines():
+                    if cancel is not None and cancel():
+                        raise AdapterError("CANCELLED", "The request was cancelled.")
+                    if (time.perf_counter() - started) > timeout:
+                        raise AdapterError("TIMEOUT", f"Inference exceeded {int(timeout)} s.", retryable=False)
+                    if not line:
+                        continue
+                    try:
+                        chunk = json.loads(line)
+                    except ValueError as exc:
+                        raise AdapterError("RUNTIME_ERROR", "Ollama returned unreadable JSON.", retryable=True) from exc
+                    delta = str((chunk.get("message") or {}).get("content") or "")
+                    if delta:
+                        if first_token_ms is None:
+                            first_token_ms = round((time.perf_counter() - started) * 1000, 2)
+                        pieces.append(delta)
+                    if chunk.get("done"):
+                        final_chunk = chunk
+                        break
+        except AdapterError:
+            raise
         except httpx.TimeoutException as exc:
             raise AdapterError("TIMEOUT", f"Inference exceeded {int(timeout)} s.", retryable=False) from exc
         except httpx.HTTPError as exc:
             raise AdapterError("RUNTIME_ERROR", f"Ollama request failed: {type(exc).__name__}.", retryable=True) from exc
-        if response.status_code == 404:
-            raise AdapterError("MODEL_NOT_INSTALLED", f"Model {model!r} is not installed.")
-        if response.status_code >= 500:
-            raise AdapterError("RUNTIME_ERROR", f"Ollama returned HTTP {response.status_code}.", retryable=True)
-        if response.status_code != 200:
-            raise AdapterError("RUNTIME_ERROR", f"Ollama returned HTTP {response.status_code}.")
-        try:
-            body = response.json()
-        except ValueError as exc:
-            raise AdapterError("RUNTIME_ERROR", "Ollama returned unreadable JSON.", retryable=True) from exc
-        message = body.get("message") or {}
-        content = str(message.get("content") or "")
         return Generation(
-            content=content,
-            prompt_tokens=body.get("prompt_eval_count"),
-            completion_tokens=body.get("eval_count"),
-            model_digest=body.get("model"),
-            finish_reason=body.get("done_reason"),
+            content="".join(pieces),
+            prompt_tokens=final_chunk.get("prompt_eval_count"),
+            completion_tokens=final_chunk.get("eval_count"),
+            model_digest=final_chunk.get("model"),
+            finish_reason=final_chunk.get("done_reason"),
+            first_token_ms=first_token_ms,
             extra={"duration_ms": int((time.perf_counter() - started) * 1000)},
         )
 
@@ -200,6 +233,8 @@ class OllamaAdapter:
                 "temperature": temperature,
                 "num_predict": max_tokens,
                 "num_ctx": context_tokens,
+                "repeat_penalty": 1.15,
+                "repeat_last_n": 128,
             },
         }
         if seed is not None:

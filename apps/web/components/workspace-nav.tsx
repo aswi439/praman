@@ -1,5 +1,7 @@
 import type { ReactElement } from "react";
 
+import type { AccountRole } from "@/lib/types";
+
 import {
   ArchiveIcon,
   ClockIcon,
@@ -11,6 +13,7 @@ import {
   SettingsIcon,
   ShieldIcon,
   SparklesIcon,
+  UsersIcon,
 } from "./icons";
 
 export interface WorkspaceChild {
@@ -145,8 +148,20 @@ export const WORKSPACES: WorkspaceNavItem[] = [
     ],
   },
   {
-    id: "control",
+    id: "supervisor",
     number: "09",
+    label: "Supervisor",
+    description: "Manage supervisor accounts and review supervisor requests",
+    href: "/supervisor",
+    icon: UsersIcon,
+    match: ["/supervisor"],
+    children: [
+      { href: "/supervisor", label: "Supervisor hub & reviews" },
+    ],
+  },
+  {
+    id: "control",
+    number: "10",
     label: "Control Center",
     description: "Review, trust, quality and settings",
     href: "/review",
@@ -173,12 +188,59 @@ export const WORKSPACES: WorkspaceNavItem[] = [
   },
 ];
 
-export function workspaceForPath(pathname: string): WorkspaceNavItem | null {
+export function workspacesForRole(role?: AccountRole | null): WorkspaceNavItem[] {
+  if (role !== "supervisor") {
+    return WORKSPACES;
+  }
+  const filtered = WORKSPACES.filter(
+    (item) => item.id !== "supervisor" && item.id !== "control",
+  ).map((item, idx) => {
+    const number = String(idx + 1).padStart(2, "0");
+    if (item.id === "home") {
+      return {
+        ...item,
+        number,
+        href: "/supervisor-portal",
+        match: ["/supervisor-portal", "/dashboard", "/about"],
+        children: [
+          { href: "/supervisor-portal", label: "Supervisor dashboard" },
+          { href: "/about", label: "About DYNAMISM" },
+        ],
+      };
+    }
+    if (item.id === "create") {
+      return {
+        ...item,
+        number,
+        href: "/supervisor-portal/create",
+        match: ["/supervisor-portal/create", "/transformations/new", "/conversions"],
+        children: [
+          { href: "/supervisor-portal/create", label: "Inputs, goals & generate" },
+        ],
+      };
+    }
+    if (item.id === "workspace") {
+      return {
+        ...item,
+        number,
+        match: ["/tasks", "/transformations/", "/supervisor-portal/transformations/"],
+      };
+    }
+    return { ...item, number };
+  });
+  return filtered;
+}
+
+export function workspaceForPath(pathname: string, role?: AccountRole | null): WorkspaceNavItem | null {
+  const list = workspacesForRole(role);
   // Exact or prefix matches. Longest match wins so detail routes resolve reliably.
   let best: WorkspaceNavItem | null = null;
   let bestLength = -1;
-  for (const workspace of WORKSPACES) {
+  for (const workspace of list) {
     for (const prefix of workspace.match) {
+      const exactExceptSubportal =
+        prefix === "/supervisor" && pathname.startsWith("/supervisor-portal");
+      if (exactExceptSubportal) continue;
       const direct = pathname === prefix || pathname.startsWith(`${prefix}/`);
       const embedded = prefix.endsWith("/") && pathname.startsWith(prefix);
       if (direct || embedded) {

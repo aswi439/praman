@@ -3,7 +3,13 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { useAskDynamism, AssistantActionCard, AssistantComposer, AssistantMessages } from "../assistant/ask-dynamism";
+import {
+  useAskDynamism,
+  AssistantActionCard,
+  AssistantComposer,
+  AssistantMessages,
+  ChatLowerBackdrop,
+} from "../assistant/ask-dynamism";
 import { EmptyState } from "../empty-state";
 import { PlusIcon, SparklesIcon } from "../icons";
 
@@ -62,7 +68,7 @@ export function AssistantPage() {
                 type="button"
                 onClick={() => setActiveId(conversation.id)}
                 className={`rounded-lg px-2.5 py-2 text-left transition-colors ${
-                  activeId === conversation.id ? "bg-[#edf6ff] text-[#24588f]" : "text-secondary hover:bg-[#f5f9ff]"
+                  activeId === conversation.id ? "bg-[#f4f4f5] text-[#0a0a0a]" : "text-secondary hover:bg-[#fafafa]"
                 }`}
               >
                 <span className="block truncate text-[12.5px] font-medium">{conversation.title}</span>
@@ -77,7 +83,7 @@ export function AssistantPage() {
             <p className="px-2 text-[11px] font-semibold text-secondary">Try an action</p>
             <div className="mt-1.5 flex flex-col gap-1">
               {SUGGESTIONS.map((item) => (
-                <Link key={item.href} href={item.href} className="rounded-lg px-2.5 py-2 hover:bg-[#f5f9ff]">
+                <Link key={item.href} href={item.href} className="rounded-lg px-2.5 py-2 hover:bg-[#fafafa]">
                   <span className="block text-[12px] font-medium text-primary">{item.label}</span>
                   <span className="block text-[10.5px] text-tertiary">{item.hint}</span>
                 </Link>
@@ -86,16 +92,17 @@ export function AssistantPage() {
           </div>
         </aside>
 
-        <section className="panel flex min-h-[70vh] flex-col overflow-hidden !p-0">
-          <header className="flex items-center gap-2.5 border-b border-subtle bg-[#fafcff] px-4 py-3">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#e6f2ff] text-[#3f7fbf]">
+        <section className="panel relative flex min-h-[70vh] flex-col overflow-hidden bg-[#f4f4f6] !p-0">
+          <ChatLowerBackdrop />
+          <header className="relative z-20 flex items-center gap-2.5 border-b border-subtle bg-white px-4 py-3">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#fff5f5] text-[#fb0000]">
               <SparklesIcon size={16} />
             </span>
             <div className="min-w-0 flex-1">
               <p className="text-[13px] font-semibold text-primary">DYNAMISM companion</p>
               <p className="truncate text-[11px] text-tertiary">Current page: {pathname}</p>
             </div>
-            <span className="hidden rounded-full border border-[#d9ecff] bg-white px-2.5 py-1 text-[10.5px] font-medium text-[#2c5f94] sm:inline">
+            <span className="hidden rounded-full border border-[#e4e4e7] bg-white px-2.5 py-1 text-[10.5px] font-medium text-[#0a0a0a] sm:inline">
               Local inference only
             </span>
           </header>

@@ -246,3 +246,30 @@ def test_mock_adapter_refuses_without_the_test_flag(monkeypatch: pytest.MonkeyPa
     with pytest.raises(AdapterError) as excinfo:
         adapter.describe("mock-instruct")
     assert excinfo.value.code == "MOCK_REFUSED"
+
+
+def test_ollama_context_window_is_right_sized_to_prevent_ram_offload(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DYNAMISM_ALLOW_MOCK_ADAPTER", "1")
+    path = tmp_path / "registry.yaml"
+    path.write_text(
+        BASE.format(id="mdl_ollama", context=40960, review="done", enabled="true").replace(
+            "runtime: mock", "runtime: ollama"
+        ),
+        encoding="utf-8",
+    )
+    registry = Registry(path)
+
+    class HealthyOllama(MockAdapter):
+        name = "ollama"
+
+    router = Router(registry, {"ollama": HealthyOllama()})
+    small, _ = router.plan("chat", prompt_tokens=3000, output_tokens=2048)
+    assert small[0].context_tokens == 8192
+
+    medium, _ = router.plan("chat", prompt_tokens=7000, output_tokens=2048)
+    assert medium[0].context_tokens == 12288
+
+    explicit, _ = router.plan("chat", prompt_tokens=3000, context_budget=16384)
+    assert explicit[0].context_tokens == 16384

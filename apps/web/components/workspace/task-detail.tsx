@@ -115,7 +115,7 @@ export function TaskDetail({ id }: { id: string }) {
               type="button"
               onClick={() => setTab(value)}
               className={`shrink-0 rounded-lg px-3 py-1.5 text-[12.5px] font-medium ${
-                tab === value ? "bg-[#edf6ff] text-[#24588f]" : "text-secondary hover:bg-[#f5f9ff]"
+                tab === value ? "bg-[#f4f4f5] text-[#0a0a0a]" : "text-secondary hover:bg-[#fafafa]"
               }`}
             >
               {label}
@@ -141,7 +141,7 @@ export function TaskDetail({ id }: { id: string }) {
                 ["Unavailable", understanding.unavailable_count],
                 ["Candidates", understanding.candidate_count],
               ].map(([label, value]) => (
-                <div key={String(label)} className="rounded-xl border border-subtle bg-[#fafcff] px-3 py-2.5">
+                <div key={String(label)} className="rounded-xl border border-subtle bg-[#fafafa] px-3 py-2.5">
                   <p className="text-[11px] text-secondary">{label}</p>
                   <p className="mt-0.5 text-[18px] font-semibold text-primary">{value}</p>
                 </div>
@@ -156,7 +156,7 @@ export function TaskDetail({ id }: { id: string }) {
           ) : (
             <ul className="mt-2 space-y-2">
               {observations.slice(0, 30).map((item) => (
-                <li key={item.id} className="rounded-xl border border-subtle bg-[#fafcff] p-3">
+                <li key={item.id} className="rounded-xl border border-subtle bg-[#fafafa] p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-[12.5px] font-semibold text-primary">{item.label || item.observation_type}</p>
                     <span className="text-[10.5px] text-tertiary">{item.modality} · {item.evidence_class}</span>
@@ -188,7 +188,7 @@ export function TaskDetail({ id }: { id: string }) {
           ) : (
             <ul className="mt-3 space-y-2">
               {transformations.map((item) => (
-                <li key={item.id} className="rounded-xl border border-subtle bg-[#fafcff] p-3">
+                <li key={item.id} className="rounded-xl border border-subtle bg-[#fafafa] p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="min-w-0">
                       <span className="block truncate text-[13px] font-semibold text-primary">

@@ -81,7 +81,7 @@ export function SearchBox() {
 
   return (
     <div ref={box} className="relative w-full max-w-[440px]">
-      <div className="flex h-9 items-center gap-2 rounded-full border border-subtle bg-[#fafcff] px-3">
+      <div className="flex h-9 items-center gap-2 rounded-full border border-[#d4d4d8] bg-[#fafafa] px-3 transition-colors focus-within:border-[#0a0a0a] focus-within:bg-white">
         <SearchIcon size={15} className="shrink-0 text-tertiary" />
         <input
           ref={input}
@@ -101,12 +101,12 @@ export function SearchBox() {
           aria-label="Search pages, projects and tasks"
           className="h-full w-full bg-transparent text-[12.5px] text-primary outline-none placeholder:text-tertiary"
         />
-        <span className="hidden shrink-0 items-center rounded-md bg-white px-1.5 py-0.5 text-[10px] font-medium text-tertiary sm:flex">
+        <span className="hidden shrink-0 items-center rounded-md border border-[#e4e4e7] bg-white px-1.5 py-0.5 font-mono text-[10px] font-medium text-tertiary sm:flex">
           Ctrl K
         </span>
       </div>
       {open && query.trim() ? (
-        <div className="absolute left-0 right-0 top-[42px] z-50 overflow-hidden rounded-xl border border-subtle bg-surface shadow-popover">
+        <div className="absolute left-0 right-0 top-[42px] z-50 overflow-hidden rounded-xl border border-[#d4d4d8] bg-surface shadow-popover">
           {results.length === 0 ? (
             <p className="px-4 py-3 text-sm text-secondary">No matches.</p>
           ) : (
@@ -116,7 +116,7 @@ export function SearchBox() {
                   <button
                     type="button"
                     onClick={() => go(item.href)}
-                    className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left text-[13px] hover:bg-[#edf6ff]"
+                    className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left text-[13px] hover:bg-[#f4f4f5]"
                   >
                     <span className="truncate text-primary">{item.label}</span>
                     <span className="shrink-0 text-[10.5px] text-tertiary">{item.hint}</span>
