@@ -15,7 +15,7 @@ your machine only:
 | `models/` weights | 7.7 GB | Downloaded AI model weights | Run the fetch scripts in step 4 |
 | `apps/web/node_modules/` | 430 MB | Frontend packages | `cd apps/web && npm install` |
 | `apps/web/.next/` | 192 MB | Frontend build output | `cd apps/web && npm run build` |
-| `data/` | 6 MB | Local database, uploads and logs | Created by the database migration |
+| `data/` (override) | 6 MB | Optional local override dir; default runtime DB is outside the repo (see step 1) | Created by the database migration |
 | `.pytest_cache/`, `.ruff_cache/`, `__pycache__/` | small | Tool caches | Created when you run tests |
 | `.run/` | empty | Local process files | Created when the app starts |
 | Ollama models | about 2.8 GB | Stored in the Ollama app, not in this folder | `ollama pull` in step 5 |
@@ -45,8 +45,11 @@ Git Bash, Linux or macOS:
 ```
 
 This creates `.venv`, installs `apps/api/requirements-dev.txt`, runs `npm install` in
-`apps/web`, copies `.env.example` to `.env` and runs the database migrations. The
-migrations create `data/dynamism.db`.
+`apps/web`, copies `.env.example` to `.env` and runs the database migrations. By default,
+migrations create the database at `%LOCALAPPDATA%\Dynamism\dynamism.db` on Windows,
+`~/.local/share/dynamism/dynamism.db` on Linux, and
+`~/Library/Application Support/Dynamism/dynamism.db` on macOS (override with
+`DYNAMISM_DATA_DIR` or `DYNAMISM_DATABASE_URL`).
 
 ## 2. Media, vision and speech packages
 
@@ -99,8 +102,9 @@ The full model list and sources are in `models/registry.yaml` and
 ## 6. Start and check
 
 ```powershell
-.\scripts\dev.ps1      # API on :8000, worker, web on :3000
-.\scripts\test.ps1     # Python lint and tests, frontend typecheck, tests and build
+.\scripts\start-prod.ps1 # Gateway (:8100), API (:8000), worker, web (:3000), DYNAMISM_REQUIRE_AUTH=true
+.\scripts\dev.ps1        # API (:8000), worker, web (:3000) only — does NOT start gateway (:8100)
+.\scripts\test.ps1       # Python lint and tests (>=60% coverage), frontend typecheck, tests and build
 ```
 
 Git Bash: `./scripts/dev.sh` and `./scripts/test.sh`.
