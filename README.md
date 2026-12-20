@@ -1,143 +1,117 @@
-# DYNAMISM — AI Transformation Workspace
+# DYNAMISM (PRAMAN) — Local-First Evidence-Controlled AI Transformation Workspace
 
-> An evidence-controlled, privacy-first, local AI transformation platform that converts
-> information into multiple audience-specific deliverables through coordinated specialist
-> agents, reusable skills and verifiable workflows.
-
-**Core principle:** We do not just transform content. We protect the truth while transforming it.
+> **Core principle:** DYNAMISM does not merely generate content from prompts — it transforms user sources into evidence-grounded, audience-specific, security-checked deliverables using local AI models and mandatory human approval.
 
 ---
 
-## Status
+## Overview
 
-| Item | Value |
-|---|---|
-| Current phase | **Phase 12 — Evaluation, Performance Optimisation & Production Deployment** |
-| Phase 01 | Complete: specifications, research, ADRs, traceability |
-| Phase 02 | Complete with conditions. See [the report](docs/PHASE_02_IMPLEMENTATION_REPORT.md). |
-| Phase 05 | Complete: canonical evidence state. See [the report](docs/PHASE_05_IMPLEMENTATION_REPORT.md). |
-| Phase 06 | Complete: local inference on Ollama. See [the report](docs/PHASE_06_IMPLEMENTATION_REPORT.md). |
-| Phase 07 | Complete: 4 specialist agents, 7 reusable skills, controlled tools and individual execution with records. See [the report](docs/PHASE_07_IMPLEMENTATION_REPORT.md). The Agent and Skills pages loaded in a local browser; a full click-through was not done. |
-| Phase 08 | Complete: multi-agent orchestrator with validated plans, DAG execution, approval, checkpoints and restart recovery. See [the report](docs/PHASE_08_IMPLEMENTATION_REPORT.md). |
-| Phase 10 | Complete: deterministic classification, sensitive detection, audience disclosure, full-file output inspection, CES verification, a fail-closed release gate, privacy-safe security events and access-denial audit, role/token principals with tenant, project scope and clearance, stale-decision refusal, migrations `b9c6d7e8f0a1` and `c2d3e4f5a6b7`, security API and artifact security indicators. Full suite: 393 passed. See [the report](docs/PHASE_10_COMPLETION_REPORT.md). Review, editing and export are Phase 11. |
-| Phase 09 | Complete: 170-definition deliverable catalogue (49 production ready, 100 defined, 21 blocked), structured content generation, 15 real output formats through 13 operational renderers, content and artefact validation, exports through the Deliverables and Output Library pages. Audio, video, subtitle, archive, STIX, SQL, notebook and script formats stay blocked until Phase 11. See [the report](docs/PHASE_09_IMPLEMENTATION_REPORT.md). |
-| Application code | Running local app: FastAPI, Next.js, SQLite, worker, model gateway with a real router, Agent Library and Skills Library |
-| Phase 11 | **Complete.** Review queue and workspace (`/review`, `/review/[versionId]`), evidence/verification/security inspection, comments, edit creating a new validated version with re-render and security recheck, linked full/section regeneration appending version N+1 (section mode preserves other sections), version history/compare, backend-enforced approval bound to `(version_id, content_hash)`, revocation/revalidation, secure single-file and ZIP export with integrity checks and download events, Output Library filters/review links, dashboard real output count, Help, nav/notification count, and chatbot review/export explanation with `/review` navigation. Migrations `d7e8f9a0b1c2` and `e9f0a1b2c3d4`. See [the implementation report](docs/PHASE_11_IMPLEMENTATION_REPORT.md), [test report](docs/PHASE_11_TEST_REPORT.md) and [acceptance report](docs/PHASE_11_ACCEPTANCE_REPORT.md). Deferred Phase 09 renderers and draft XML/JPEG definitions remain unavailable by design. |
-| Phase 12 | **Complete.** Functional and output-quality evaluation (25/25 journeys, 4/4 dataset checks), reproducible benchmark framework with baseline/optimised measurements, measured optimisation of metrics summary (−71.3% p50) and upload capacity walk (−46.0% p50), cheap `/health/ready` endpoint, reliability/security verification (84 security tests passed; production npm audit 0 vulnerabilities), verified local production start/stop scripts for PowerShell and bash, online SQLite+blob backup/verify/restore tested, dependency/licence audit and 12 Phase 12 reports. Full suite: **418 passed**; frontend 20 passed, typecheck and build pass. See [final acceptance report](docs/PHASE_12_FINAL_ACCEPTANCE_REPORT.md). |
-| Tests | Regression suite: see [PHASE_12_FINAL_ACCEPTANCE_REPORT.md](docs/PHASE_12_FINAL_ACCEPTANCE_REPORT.md) (full suite excluding only the environment-dependent live local-model gateway test). **418 passed in 519.42 s**; Phase 12 evaluation 25/25; security suites 84 passed; frontend 20 passed; typecheck and production build pass. |
-| AI inference | Local only, one router, Ollama on loopback. Two approved models installed: `qwen3:4b-instruct-2507-q4_K_M` and `nomic-embed-text` |
-| Assistant | Streams real answers from the local model; every reply carries its provider. It can explain agents and runs one only by explicit user choice |
-| Agents and skills | Agents and skills are versioned contracts; model-assisted work uses only the Model Router and returned evidence ids are validated |
-| Deliverables | Implemented in Phase 09 for the 49 production-ready definitions and 15 formats; Phase 11 adds human review, approval and secure export for those rendered formats. Generation is not approval. |
+**DYNAMISM** is a privacy-first, local-first AI transformation platform built with **FastAPI**, **SQLite + Alembic**, a dedicated **local Model Gateway**, a **background worker**, and a **Next.js 15 + TypeScript + Tailwind CSS** web application.
 
-A feature is listed as available only when code and a passing test back it. The
-implementation report states what is missing, and every UI page for a later phase says so
-in plain words.
+Users combine uploaded documents, website URLs, and pasted text inside a task workspace to build a **Canonical Evidence State (CES)**, select target deliverables in an interactive studio, generate verified outputs through coordinated local agents and structured visual/document renderers, inspect security & evidence checks, and approve versions for local export.
+
+- **Evidence & Verification Summary:** See [`EVIDENCE.md`](EVIDENCE.md)
+- **Full Environment & Model Rebuild Guide:** See [`docs/REBUILD_LOCAL_ENV.md`](docs/REBUILD_LOCAL_ENV.md)
 
 ---
 
-## What DYNAMISM is
+## Key Capabilities & Current Status
 
-DYNAMISM accepts information from three first-class input methods — URLs, typed prompts
-and uploaded files — in any mix, then:
-
-1. Ingests and normalises every input through one pipeline.
-2. Extracts content per format and preserves provenance.
-3. Builds a **Canonical Evidence State (CES)**: claims, evidence, sources, locations,
-   entities, numbers, units, dates, contradictions and confidence.
-4. Classifies content and applies audience-specific disclosure policy.
-5. Routes every AI call through the **local Model Router**.
-6. Runs specialist **agents** that use reusable **skills** under a deterministic
-   **Transformation Orchestrator**.
-7. Produces one or more **deliverables** from a registry of 165+ output types.
-8. Runs automated **verification** (evidence, contradiction, privacy, quality).
-9. Requires **human review and approval** before export.
-10. Exports approved files locally, with a version history and an audit trail.
-
-## What DYNAMISM is not
-
-- Not a thin wrapper around a cloud AI API. No external inference is allowed.
-- Not a general-purpose chatbot. There is a conversational assistant, but it is an entry
-  point to the task engine. The unit of work is still a task with sources, evidence and
-  deliverables, and the assistant cannot approve or export.
-- Not a prompt library. Agents and skills are versioned software contracts.
-- Not a claiming system. AI output never becomes "approved" or "verified fact" by itself.
+| Area | Capabilities | Status |
+|---|---|---|
+| **Local Inference & Model Router** | Single local Model Gateway (`127.0.0.1:8100`) routing Ollama (`qwen3:4b-instruct-2507-q4_K_M`, `nomic-embed-text`), Transformers (`moondream2`, `BAAI/bge-reranker-v2-m3`), Faster-Whisper (`tiny.en`), Sherpa-ONNX diarization, and isolated `.venv-paddle` PaddleOCR (`PP-OCRv6` / `PP-StructureV3`) | **Working** |
+| **Multimodal Source Studio (Step 1)** | Cloud-animated NotebookLM-style dropzone, Website URL, and Copied Text ingestion with Retry recovery (`NotebookSourceStudio`) | **Working** |
+| **Outputs Studio (Step 2)** | Interactive presets + 160-definition catalogue drawer:<br>• **Summary** (`kpi_pillars`, `executive_grid`, `editorial_cards`, `modern_accent`, `datasheet_spread`) with **English, Hindi (`hi`), and Telugu (`te`)** output + native vector PDF rendering<br>• **Infographic** (`tree_workflow`, `ribbon_timeline`, `winding_timeline`, `radial_ring`, `zigzag_loops`, `gear_cycle`, `comparison_chart`) in `.png` and `.svg`<br>• **Reports** (Technical, Status, HTML reports — English)<br>• **Email** (`writ.management_memo` — Orange-bordered Plain-Paper Business Letter `.pdf`/`.docx`, English-only)<br>• **Post → Insta** (`vis.social_card` — Instagram Pill-Guide poster `.png`/`.svg`, English-only) | **Working** |
+| **Upcoming Studio Tiles & Channels** | `Post → Facebook`, `Post → X`, `Quiz`, `Sites`, `Comics`; blocked multimedia/specialist catalogue formats (`aud.*`, `vid.*`, etc.) | **Soon / Blocked by design** |
+| **Workspace Multi-Output Review & Security Gate** | Simultaneous multi-output viewer, schema/evidence validation, fail-closed release gate with security alert acknowledgment & batch ZIP/file download | **Working** |
+| **Role-Based Access (Admin & Supervisor)** | Dedicated login (`admin` & `supervisor` roles), Supervisor creation & management, Admin `Awaiting Review` approval queue (`f1a2b3c4d5e6`), supervisor transformation & review portals (`/supervisor`, `/supervisor-portal`) | **Working** |
+| **Trilingual Website UI** | Full interactive UI language switcher (`EN | हिं | తె`) with Google Noto Indic typography (`Noto Sans Devanagari`, `Noto Sans Telugu`) persisted across reloads (`LanguageProvider`) | **Working** |
+| **UI Theme & Ask DYNAMISM Assistant** | White/Black/Red design system, Sterling Gate kinetic sidebar navigation, Glass Folder project cards, `Ask DYNAMISM` panel with mouse-tracking `<MeshGradientSVG />` avatar and bottom-25% `<GradientASCII />` smudge shader | **Working** |
 
 ---
 
-## Repository layout (target, built over phases 02–11)
+## Repository Structure
 
 ```text
 dynamism/
 ├── apps/
-│   ├── web/                 # Next.js + TypeScript frontend
-│   └── api/                 # FastAPI application (the single backend entry point)
-├── services/                # internal modules of apps/api, separable later
-│   ├── ingestion/  parsing/  model_gateway/  orchestration/
-│   ├── verification/  security/  review/  export/
-├── agents/                  # agent manifests + implementations
-├── skills/                  # skill manifests + implementations
-├── core/
-│   ├── evidence/  schemas/  policies/  provenance/
-├── catalog/
-│   ├── inputs/  outputs/  templates/
-├── models/
-│   ├── registry.yaml  routing.yaml  evaluations/
-├── workers/                 # background job runners
-├── database/                # migrations, seeds
-├── tests/  benchmarks/  infrastructure/  docs/
+│   ├── api/                 # FastAPI backend, deliverable renderers, CES, security, RBAC & worker
+│   └── web/                 # Next.js 15 App Router frontend (TypeScript, Tailwind, Vitest)
+├── agents/                  # Specialist agent manifests and instructions
+├── skills/                  # Reusable skill manifests and instructions
+├── catalog/                 # 170 YAML deliverable definitions (160 active/selectable, 10 blocked) & templates
+├── database/                # Alembic config & migrations (through f1a2b3c4d5e6 RBAC & supervisors)
+├── services/                # Model gateway adapters (Ollama, runtime routing) & subsystems
+├── core/                    # Evidence schemas, policies & provenance contracts
+├── models/                  # Model registry & routing configs (weights excluded from Git)
+├── scripts/                 # Setup, migration, model fetch scripts, prod start/stop & rebuild_full.ps1
+├── tests/                   # Unit, integration, security, renderer, style & RBAC pytest suites
+├── benchmarks/              # Saved benchmark runs and latest markdown summaries
+└── docs/                    # Architecture specs, phase reports, user guides & rebuild guide
 ```
 
-The layout exists now for Phase 02, with two documented adjustments: tooling is
-`venv` + pip + npm (ADR-034), and tests live in `tests/` as specified. Details:
-[`docs/REPOSITORY_ARCHITECTURE.md`](docs/REPOSITORY_ARCHITECTURE.md).
+> **Why Git Size Is ~7–20 MB Despite a ~18 GB Working Directory:**  
+> Local virtual environments (`.venv/`, `.venv-paddle/`), frontend build caches (`apps/web/node_modules/`, `apps/web/.next/`), local SQLite/blob storage (`data/`), and heavyweight model weights (`models/vision/`, `models/rerank/`, `models/paddleocr/`, `models/whisper/`, `models/diarization/`) are excluded in [`.gitignore`](.gitignore) so the repository stays well within GitHub's limits while keeping every local model and script intact on disk.
 
 ---
 
-## Documentation
+## Quick Start (Windows 11)
 
-Start at [`docs/README.md`](docs/README.md) for the reading order and the document map.
+### Option A — Automated Full Rebuild (Environment + Models + Ollama)
 
-Quick links:
+```powershell
+# 1. Clone repository
+git clone https://github.com/aswi439/praman.git
+cd praman
 
-- [Development setup](docs/DEVELOPMENT_SETUP.md)
-- [Rebuild local environment after clone](docs/REBUILD_LOCAL_ENV.md), including the Python environments, model weights and database that are too big for GitHub
-- [Phase 02 implementation report](docs/PHASE_02_IMPLEMENTATION_REPORT.md)
-- [Product requirements](docs/PRODUCT_REQUIREMENTS.md)
-- [System architecture](docs/SYSTEM_ARCHITECTURE.md)
-- [Security and privacy](docs/SECURITY_AND_PRIVACY_ARCHITECTURE.md)
-- [Model router](docs/MODEL_ROUTER_SPECIFICATION.md)
-- [Evidence and data model](docs/EVIDENCE_AND_DATA_MODEL.md)
-- [Human review and export specification](docs/HUMAN_REVIEW_AND_EXPORT_SPECIFICATION.md)
-- [Human review workflow](docs/HUMAN_REVIEW_WORKFLOW.md)
-- [Approval and versioning](docs/APPROVAL_AND_VERSIONING_SPECIFICATION.md)
-- [Export and download](docs/EXPORT_AND_DOWNLOAD_SPECIFICATION.md)
-- [Frontend architecture](docs/FRONTEND_ARCHITECTURE.md) and [design system notes](docs/FRONTEND_DESIGN_SYSTEM.md)
-- [User guide](docs/USER_GUIDE.md)
-- [Phase 11 implementation report](docs/PHASE_11_IMPLEMENTATION_REPORT.md)
-- [Phase 11 test report](docs/PHASE_11_TEST_REPORT.md)
-- [Phase 11 acceptance report](docs/PHASE_11_ACCEPTANCE_REPORT.md)
-- [Phase 11 known limitations](docs/PHASE_11_KNOWN_LIMITATIONS.md)
-- [Phase 12 final acceptance report](docs/PHASE_12_FINAL_ACCEPTANCE_REPORT.md)
-- [Phase 12 deployment guide](docs/PHASE_12_DEPLOYMENT_GUIDE.md)
-- [Phase 12 backup and recovery](docs/PHASE_12_BACKUP_AND_RECOVERY.md)
-- [Phase 12 known limitations](docs/PHASE_12_KNOWN_LIMITATIONS.md)
-- [Phase roadmap](docs/PHASE_ROADMAP.md)
-- [Requirement traceability matrix](docs/REQUIREMENT_TRACEABILITY_MATRIX.md)
-- [AI chatbot specification](docs/AI_CHATBOT_PRODUCT_SPECIFICATION.md)
-- [Performance engineering strategy](docs/PERFORMANCE_ENGINEERING_STRATEGY.md)
+# 2. Rebuild .venv, Node deps, media/PDF/DOCX deps, .venv-paddle, HF weights & Ollama models
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\rebuild_full.ps1
+# (Add -CpuOnly if no NVIDIA GPU is present)
+```
 
-## Rules that apply to every phase
+### Option B — Step-by-Step Setup
 
-1. All inference is local, through the Model Router. No exceptions.
-2. Every generated factual claim is traced to evidence, or marked unsupported.
-3. Human approval is mandatory before export.
-4. Protected evidence never reaches an agent that does not need it.
-5. Required security checks that cannot run block release (fail closed).
-6. Every manual edit creates a new version. Approval does not transfer to it.
-7. Do not claim a capability works without an automated test that shows it works.
+1. **Base setup** (creates `.venv`, installs `requirements-dev.txt`, runs `npm install`, creates `.env`, runs Alembic migrations):
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup.ps1
+   ```
+2. **Document, image, and media libraries** (`pypdf`, `python-docx`, `openpyxl`, `Pillow`, `transformers`, `torch`, etc.) and `.venv-paddle` OCR + model fetch scripts (`fetch_asr_model.py`, `fetch_diarization_models.py`, `fetch_vision_model.py`, `bge-reranker-v2-m3`, and Ollama `qwen3:4b-instruct-2507-q4_K_M` + `nomic-embed-text`) — follow [`docs/REBUILD_LOCAL_ENV.md`](docs/REBUILD_LOCAL_ENV.md).
+3. **Start all services** (Gateway `:8100`, API `:8000`, Worker, Web `:3000`):
+   ```powershell
+   .\scripts\start-prod.ps1
+   ```
+   Or for local dev hot-reload (`API :8000`, `Worker`, `Web :3000`):
+   ```powershell
+   .\scripts\dev.ps1
+   ```
 
-## License
+---
 
-Unresolved. Recorded in [`docs/RISK_REGISTER.md`](docs/RISK_REGISTER.md) and
-[`docs/ARCHITECTURE_DECISION_RECORDS.md`](docs/ARCHITECTURE_DECISION_RECORDS.md) (ADR-019).
+## Running Verification Checks
+
+```powershell
+# Backend pytest verification (deliverables, registry, renderers, transformations, infographics, summaries)
+$env:PYTHONPATH = "apps/api;."
+.\.venv\Scripts\python.exe -m pytest `
+  tests/integration/test_summary_styles.py `
+  tests/unit/test_deliverables_registry.py `
+  tests/integration/test_deliverable_renderers.py `
+  tests/integration/test_transformations.py `
+  tests/integration/test_infographic_styles.py -q
+
+# Frontend checks
+cd apps/web
+npm run typecheck
+npm run test
+npm run build
+```
+
+---
+
+## Documentation Index
+
+- **Submission Proof & Test Evidence:** [`EVIDENCE.md`](EVIDENCE.md)
+- **Full Environment & Weight Restoration:** [`docs/REBUILD_LOCAL_ENV.md`](docs/REBUILD_LOCAL_ENV.md)
+- **Documentation Hub:** [`docs/README.md`](docs/README.md)
+- **Architecture & Security:** [`docs/SYSTEM_ARCHITECTURE.md`](docs/SYSTEM_ARCHITECTURE.md), [`docs/SECURITY_AND_PRIVACY_ARCHITECTURE.md`](docs/SECURITY_AND_PRIVACY_ARCHITECTURE.md)
+- **Phase 12 Deployment & Final Acceptance:** [`docs/PHASE_12_DEPLOYMENT_GUIDE.md`](docs/PHASE_12_DEPLOYMENT_GUIDE.md), [`docs/PHASE_12_FINAL_ACCEPTANCE_REPORT.md`](docs/PHASE_12_FINAL_ACCEPTANCE_REPORT.md)
