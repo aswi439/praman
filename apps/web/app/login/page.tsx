@@ -25,6 +25,16 @@ export default function LoginPage() {
   const [supBusy, setSupBusy] = useState(false);
   const [supError, setSupError] = useState<string | null>(null);
 
+  const [authorUserId, setAuthorUserId] = useState("author");
+  const [authorPassword, setAuthorPassword] = useState("");
+  const [authorBusy, setAuthorBusy] = useState(false);
+  const [authorError, setAuthorError] = useState<string | null>(null);
+
+  const [reviewerUserId, setReviewerUserId] = useState("reviewer");
+  const [reviewerPassword, setReviewerPassword] = useState("");
+  const [reviewerBusy, setReviewerBusy] = useState(false);
+  const [reviewerError, setReviewerError] = useState<string | null>(null);
+
   useEffect(() => {
     api
       .health()
@@ -69,6 +79,46 @@ export default function LoginPage() {
       setSupError(cause instanceof ApiError ? cause.message : "Could not sign in as Supervisor.");
     } finally {
       setSupBusy(false);
+    }
+  };
+
+  const submitAuthor = async (event: FormEvent) => {
+    event.preventDefault();
+    if (authorBusy) return;
+    setAuthorBusy(true);
+    setAuthorError(null);
+    try {
+      const res = await api.authLogin({
+        user_id: authorUserId.trim(),
+        password: authorPassword,
+        expected_role: "author",
+      });
+      auth?.setUser(res.user);
+      router.replace("/supervisor-portal");
+    } catch (cause) {
+      setAuthorError(cause instanceof ApiError ? cause.message : "Could not sign in as Author.");
+    } finally {
+      setAuthorBusy(false);
+    }
+  };
+
+  const submitReviewer = async (event: FormEvent) => {
+    event.preventDefault();
+    if (reviewerBusy) return;
+    setReviewerBusy(true);
+    setReviewerError(null);
+    try {
+      const res = await api.authLogin({
+        user_id: reviewerUserId.trim(),
+        password: reviewerPassword,
+        expected_role: "reviewer",
+      });
+      auth?.setUser(res.user);
+      router.replace("/review");
+    } catch (cause) {
+      setReviewerError(cause instanceof ApiError ? cause.message : "Could not sign in as Reviewer.");
+    } finally {
+      setReviewerBusy(false);
     }
   };
 
@@ -129,10 +179,21 @@ export default function LoginPage() {
             </div>
             <div className="flex flex-wrap gap-2">
               <Link
-                href={signedInUser.role === "supervisor" ? "/supervisor-portal" : "/dashboard"}
+                href={
+                  signedInUser.role === "reviewer"
+                    ? "/review"
+                    : signedInUser.role === "supervisor" || signedInUser.role === "author"
+                      ? "/supervisor-portal"
+                      : "/dashboard"
+                }
                 className="btn-primary text-xs"
               >
-                Open {signedInUser.role === "supervisor" ? "Supervisor Portal" : "Admin Workspace"}
+                Open{" "}
+                {signedInUser.role === "reviewer"
+                  ? "Reviewer Portal"
+                  : signedInUser.role === "supervisor" || signedInUser.role === "author"
+                    ? "Author / Supervisor Portal"
+                    : "Admin Workspace"}
                 <ArrowRightIcon size={14} />
               </Link>
               <button
@@ -228,7 +289,7 @@ export default function LoginPage() {
 
             <div className="mt-5 flex items-center justify-between gap-2 rounded-xl border border-[#e4e4e7] bg-[#fafafa] px-3 py-2 text-[11px] text-[#52525b]">
               <span>
-                Local admin: <code className="font-mono font-semibold text-[#0a0a0a]">admin</code> /{" "}
+                Local demo account: <code className="font-mono font-semibold text-[#0a0a0a]">admin</code> /{" "}
                 <code className="font-mono font-semibold text-[#0a0a0a]">admin123</code>
               </span>
               <button
@@ -327,6 +388,198 @@ export default function LoginPage() {
 
             <div className="mt-5 rounded-xl border border-[#fecaca] bg-[#fff5f5] px-3 py-2 text-[11px] text-[#991b1b]">
               Security-flagged outputs require Admin approval inside the Admin Supervisor Hub before PDF/output export.
+            </div>
+          </section>
+
+          {/* Card 3: Author Login Card */}
+          <section className="relative flex flex-col justify-between overflow-hidden rounded-2xl border-[1.5px] border-[#0a0a0a] bg-white p-6 shadow-[4px_4px_0_#0a0a0a]">
+            <div>
+              <div className="flex items-center justify-between gap-2 border-b border-[#e4e4e7] pb-4">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0a0a0a] text-white">
+                    <UsersIcon size={17} />
+                  </span>
+                  <div>
+                    <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[#52525b]">
+                      PORTAL 03 · AUTHOR WORKSPACE
+                    </p>
+                    <h2
+                      className="text-[22px] font-black uppercase leading-none tracking-[-0.025em] text-[#0a0a0a]"
+                      style={{ fontFamily: "'Archivo', sans-serif", fontStretch: "70%" }}
+                    >
+                      Author Portal
+                    </h2>
+                  </div>
+                </div>
+                <span className="rounded bg-[#27272a] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-white">
+                  AUTHOR
+                </span>
+              </div>
+
+              <p className="mt-3 text-[13px] leading-relaxed text-[#52525b]">
+                Create projects, upload sources, generate deliverables, and submit outputs for review. Approval and audit routes stay locked (HTTP 403).
+              </p>
+
+              <form onSubmit={(e) => void submitAuthor(e)} className="mt-4 space-y-3">
+                <div>
+                  <label className="label" htmlFor="author-user-id">
+                    Author User ID
+                  </label>
+                  <input
+                    id="author-user-id"
+                    type="text"
+                    className="field"
+                    value={authorUserId}
+                    onChange={(e) => setAuthorUserId(e.target.value)}
+                    placeholder="author"
+                    autoComplete="username"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="label" htmlFor="author-password">
+                    Password
+                  </label>
+                  <input
+                    id="author-password"
+                    type="password"
+                    className="field"
+                    value={authorPassword}
+                    onChange={(e) => setAuthorPassword(e.target.value)}
+                    placeholder="Enter author password"
+                    autoComplete="current-password"
+                    required
+                  />
+                </div>
+
+                {authorError ? (
+                  <p className="rounded-lg border border-[#fecaca] bg-[#fff1f2] px-3 py-2 text-xs font-medium text-[#b91c1c]">
+                    {authorError}
+                  </p>
+                ) : null}
+
+                <button
+                  type="submit"
+                  disabled={authorBusy || status === "offline"}
+                  className="btn-primary mt-2 w-full !py-2.5"
+                >
+                  {authorBusy ? "Signing in…" : "Sign in to Author Portal"}
+                  <ArrowRightIcon size={15} />
+                </button>
+              </form>
+            </div>
+
+            <div className="mt-5 flex items-center justify-between gap-2 rounded-xl border border-[#e4e4e7] bg-[#fafafa] px-3 py-2 text-[11px] text-[#52525b]">
+              <span>
+                Local demo account: <code className="font-mono font-semibold text-[#0a0a0a]">author</code> /{" "}
+                <code className="font-mono font-semibold text-[#0a0a0a]">author123</code>
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthorUserId("author");
+                  setAuthorPassword("author123");
+                }}
+                className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-[#fb0000] hover:underline"
+              >
+                Fill
+              </button>
+            </div>
+          </section>
+
+          {/* Card 4: Reviewer Login Card */}
+          <section className="relative flex flex-col justify-between overflow-hidden rounded-2xl border-[1.5px] border-[#0a0a0a] bg-white p-6 shadow-[4px_4px_0_#0a0a0a]">
+            <div>
+              <div className="flex items-center justify-between gap-2 border-b border-[#e4e4e7] pb-4">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0a0a0a] text-[#fb0000]">
+                    <ShieldIcon size={17} />
+                  </span>
+                  <div>
+                    <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[#52525b]">
+                      PORTAL 04 · REVIEW &amp; VERIFY
+                    </p>
+                    <h2
+                      className="text-[22px] font-black uppercase leading-none tracking-[-0.025em] text-[#0a0a0a]"
+                      style={{ fontFamily: "'Archivo', sans-serif", fontStretch: "70%" }}
+                    >
+                      Reviewer Portal
+                    </h2>
+                  </div>
+                </div>
+                <span className="rounded bg-[#b91c1c] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-white">
+                  REVIEWER
+                </span>
+              </div>
+
+              <p className="mt-3 text-[13px] leading-relaxed text-[#52525b]">
+                Inspect evidence &amp; verification claims, mark false flags with audit notes, and approve or reject releases. Admin settings stay locked.
+              </p>
+
+              <form onSubmit={(e) => void submitReviewer(e)} className="mt-4 space-y-3">
+                <div>
+                  <label className="label" htmlFor="reviewer-user-id">
+                    Reviewer User ID
+                  </label>
+                  <input
+                    id="reviewer-user-id"
+                    type="text"
+                    className="field"
+                    value={reviewerUserId}
+                    onChange={(e) => setReviewerUserId(e.target.value)}
+                    placeholder="reviewer"
+                    autoComplete="username"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="label" htmlFor="reviewer-password">
+                    Password
+                  </label>
+                  <input
+                    id="reviewer-password"
+                    type="password"
+                    className="field"
+                    value={reviewerPassword}
+                    onChange={(e) => setReviewerPassword(e.target.value)}
+                    placeholder="Enter reviewer password"
+                    autoComplete="current-password"
+                    required
+                  />
+                </div>
+
+                {reviewerError ? (
+                  <p className="rounded-lg border border-[#fecaca] bg-[#fff1f2] px-3 py-2 text-xs font-medium text-[#b91c1c]">
+                    {reviewerError}
+                  </p>
+                ) : null}
+
+                <button
+                  type="submit"
+                  disabled={reviewerBusy || status === "offline"}
+                  className="btn-primary mt-2 w-full !py-2.5"
+                >
+                  {reviewerBusy ? "Signing in…" : "Sign in to Reviewer Portal"}
+                  <ArrowRightIcon size={15} />
+                </button>
+              </form>
+            </div>
+
+            <div className="mt-5 flex items-center justify-between gap-2 rounded-xl border border-[#e4e4e7] bg-[#fafafa] px-3 py-2 text-[11px] text-[#52525b]">
+              <span>
+                Local demo account: <code className="font-mono font-semibold text-[#0a0a0a]">reviewer</code> /{" "}
+                <code className="font-mono font-semibold text-[#0a0a0a]">reviewer123</code>
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setReviewerUserId("reviewer");
+                  setReviewerPassword("reviewer123");
+                }}
+                className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-[#fb0000] hover:underline"
+              >
+                Fill
+              </button>
             </div>
           </section>
         </div>

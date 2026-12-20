@@ -138,9 +138,22 @@ describe("RBAC Navigation & Login", () => {
     expect(supNav.some((w) => w.id === "control")).toBe(false);
     expect(supNav.find((w) => w.id === "home")?.href).toBe("/supervisor-portal");
     expect(supNav.find((w) => w.id === "create")?.href).toBe("/supervisor-portal/create");
+
+    const authorNav = workspacesForRole("author");
+    expect(authorNav.some((w) => w.id === "supervisor")).toBe(false);
+    expect(authorNav.some((w) => w.id === "control")).toBe(false);
+    expect(authorNav.find((w) => w.id === "home")?.href).toBe("/supervisor-portal");
+
+    const reviewerNav = workspacesForRole("reviewer");
+    expect(reviewerNav.some((w) => w.id === "supervisor")).toBe(false);
+    expect(reviewerNav.find((w) => w.id === "home")?.href).toBe("/review");
+    const reviewGroup = reviewerNav.find((w) => w.id === "control");
+    expect(reviewGroup?.children.some((c) => c.href === "/review")).toBe(true);
+    expect(reviewGroup?.children.some((c) => c.href === "/audit")).toBe(false);
+    expect(reviewGroup?.children.some((c) => c.href === "/settings")).toBe(false);
   });
 
-  it("renders separate Admin Portal and Supervisor Portal login cards", async () => {
+  it("renders separate Admin Portal, Supervisor Portal, Author Portal, and Reviewer Portal login cards", async () => {
     render(
       <ToastProvider>
         <LoginPage />
@@ -149,6 +162,8 @@ describe("RBAC Navigation & Login", () => {
 
     expect(screen.getByRole("heading", { name: /Admin Portal/i })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /Supervisor Portal/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Author Portal/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Reviewer Portal/i })).toBeInTheDocument();
 
     await waitFor(() => {
       expect(screen.getByText(/LOCAL API ONLINE/i)).toBeInTheDocument();
@@ -182,6 +197,34 @@ describe("RBAC Navigation & Login", () => {
         expected_role: "admin",
       });
       expect(mockReplace).toHaveBeenCalledWith("/dashboard");
+    });
+
+    vi.mocked(api.authLogin).mockResolvedValueOnce({
+      authenticated: true,
+      token: "tok_reviewer",
+      user: {
+        id: "acc_rev",
+        role: "reviewer",
+        name: "Quality Reviewer",
+        emp_id: "REV-001",
+        user_id: "reviewer",
+        status: "active",
+        created_by: "system",
+        created_at: null,
+        updated_at: null,
+        last_login_at: null,
+      },
+    });
+    fireEvent.change(screen.getByPlaceholderText("Enter reviewer password"), { target: { value: "reviewer123" } });
+    fireEvent.click(screen.getByRole("button", { name: /Sign in to Reviewer Portal/i }));
+
+    await waitFor(() => {
+      expect(api.authLogin).toHaveBeenCalledWith({
+        user_id: "reviewer",
+        password: "reviewer123",
+        expected_role: "reviewer",
+      });
+      expect(mockReplace).toHaveBeenCalledWith("/review");
     });
   });
 });

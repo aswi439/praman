@@ -1112,6 +1112,15 @@ def build_generation_instruction(
                 "(short 1-3 word labels like topic headings, and 2-3 crisp bullets separated by ' | ' inside detail), connected "
                 "sequentially 1 -> 2 -> 3 -> 4, grounded in cited evidence in English only."
             )
+    sg_name = str((output_constraints or {}).get("style_guide_name") or config.get("style_guide_name") or "").strip()
+    sg_instructions = str((output_constraints or {}).get("style_guide_instructions") or "").strip()
+    sg_citation = str((output_constraints or {}).get("citation_style") or config.get("citation_style") or "").strip()
+    if sg_name:
+        lines.append(
+            f"Organization Style Guide: {sg_name}."
+            + (f" Citation style: {sg_citation}." if sg_citation else "")
+            + (f" Guidance: {sg_instructions}" if sg_instructions else "")
+        )
     all_langs = {**SUPPORTED_LANGUAGES, **SUMMARY_LANGUAGES}
     lang_code = str(config.get("language") or "en").strip().lower()
     lang_name = all_langs.get(lang_code, lang_code)
@@ -1350,6 +1359,30 @@ def create_transformation(
             "Invalid summary language",
             f"Summary language {summary_lang!r} is not supported. Supported: en, hi, te.",
         )
+    # Apply selected organization style guide metadata/defaults if provided.
+    constraints_payload = dict(output_constraints or {})
+    requested_sg_id = str(constraints_payload.get("style_guide_id") or "").strip()
+    if requested_sg_id:
+        from ..style_guides import service as sg_service
+
+        sg_row = sg_service.get_style_guide(session, requested_sg_id)
+        if sg_row is None:
+            raise DynamismError(
+                ErrorCode.VALIDATION_FAILED,
+                422,
+                "Invalid style guide",
+                f"Organization style guide {requested_sg_id!r} was not found.",
+            )
+        config["style_guide_id"] = sg_row.id
+        config["style_guide_name"] = sg_row.name
+        config["citation_style"] = sg_row.citation_style
+        constraints_payload["style_guide_id"] = sg_row.id
+        constraints_payload["style_guide_name"] = sg_row.name
+        constraints_payload["citation_style"] = sg_row.citation_style
+        constraints_payload["style_guide_instructions"] = sg_row.instructions
+        if not constraints_payload.get("summary_layout"):
+            constraints_payload["summary_layout"] = sg_row.summary_layout
+    output_constraints = constraints_payload or output_constraints
     for item in resolved_list:
         _validate_audience(item.definition, config)
         _validate_template_config(item.definition, config)

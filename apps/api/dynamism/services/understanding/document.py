@@ -130,7 +130,7 @@ def _sections(segments: list[Any]) -> list[dict[str, Any]]:
         current["segments"].append(seg)
     if current:
         groups.append(current)
-    return groups[:40]
+    return groups[:60]
 
 
 def _classification(text: str, headings: list[str]) -> list[dict[str, object]]:
@@ -246,7 +246,7 @@ def analyze(bundle: SourceBundle, settings: Any) -> AdapterResult:
                     "summary_source": summary_source,
                     "key_terms": _key_terms(text or ocr_text),
                     "important_numbers": numbers,
-                    "section_titles": [group["title"] for group in _sections(segments)][:20],
+                    "section_titles": [group["title"] for group in _sections(segments)][:60],
                 },
                 locator={"scope": "document"},
                 evidence_class="heuristic",
@@ -257,7 +257,7 @@ def analyze(bundle: SourceBundle, settings: Any) -> AdapterResult:
             )
         )
 
-    for group in _sections(segments)[:30]:
+    for group in _sections(segments)[:60]:
         group_text = "\n".join(seg.text for seg in group["segments"] if seg.text)
         section_summary = _summarize([group_text], limit=4)
         if not section_summary:

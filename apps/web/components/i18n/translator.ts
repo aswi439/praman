@@ -8,7 +8,7 @@ export type Locale = "en" | "hi" | "te";
 export const SUPPORTED_LOCALES: Array<{ code: Locale; label: string; shortLabel: string; nativeName: string }> = [
   { code: "en", label: "English", shortLabel: "EN", nativeName: "English" },
   { code: "hi", label: "Hindi", shortLabel: "हिं", nativeName: "हिन्दी" },
-  { code: "te", label: "Telugu", shortLabel: "ते", nativeName: "తెలుగు" },
+  { code: "te", label: "Telugu", shortLabel: "తె", nativeName: "తెలుగు" },
 ];
 
 type TranslationTuple = [string, string];

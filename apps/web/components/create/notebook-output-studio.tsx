@@ -406,6 +406,8 @@ export interface NotebookOutputStudioProps {
   infographicLayout?: string;
   summaryLayout?: string;
   summaryLanguage?: string;
+  styleGuideId?: string;
+  styleGuides?: { id: string; name: string; description?: string; tone?: string; detail_level?: string; style?: string; summary_layout?: string; citation_style?: string; is_default?: boolean }[];
   sourceCount: number;
   promptGoal: string;
   options: {
@@ -423,6 +425,7 @@ export interface NotebookOutputStudioProps {
   onChangeInfographicLayout?: (layout: string) => void;
   onChangeSummaryLayout?: (layout: string) => void;
   onChangeSummaryLanguage?: (lang: string) => void;
+  onChangeStyleGuideId?: (id: string) => void;
   onContinueToReview: () => void;
   onNotify?: (message: string, tone?: "info" | "success" | "danger") => void;
 }
@@ -443,6 +446,8 @@ export function NotebookOutputStudio({
   infographicLayout = "auto",
   summaryLayout = "auto",
   summaryLanguage = "en",
+  styleGuideId = "",
+  styleGuides = [],
   sourceCount,
   promptGoal,
   options,
@@ -450,6 +455,7 @@ export function NotebookOutputStudio({
   onChangeInfographicLayout,
   onChangeSummaryLayout,
   onChangeSummaryLanguage,
+  onChangeStyleGuideId,
   onContinueToReview,
   onNotify,
 }: NotebookOutputStudioProps) {
@@ -970,6 +976,17 @@ export function NotebookOutputStudio({
               <dt className="text-[10.5px] uppercase tracking-wide text-tertiary">Tone</dt>
               <dd className="mt-0.5 font-medium capitalize text-primary">{tone}</dd>
             </div>
+            {styleGuides.length > 0 ? (
+              <div className="col-span-2 rounded-lg border border-subtle bg-[#fafafa] px-3 py-2">
+                <dt className="text-[10.5px] uppercase tracking-wide text-tertiary">Organization style guide</dt>
+                <dd className="mt-0.5 truncate font-medium text-primary">
+                  {styleGuides.find((g) => g.id === styleGuideId)?.name ??
+                    styleGuides.find((g) => g.is_default)?.name ??
+                    styleGuides[0]?.name ??
+                    "Default"}
+                </dd>
+              </div>
+            ) : null}
           </dl>
 
           {instructions ? (
@@ -1066,6 +1083,33 @@ export function NotebookOutputStudio({
                   ))}
                 </select>
               </div>
+              {styleGuides.length > 0 ? (
+                <div className="sm:col-span-2">
+                  <label className="label" htmlFor="create-style-guide">
+                    Organization style guide
+                  </label>
+                  <select
+                    id="create-style-guide"
+                    className="field"
+                    value={styleGuideId}
+                    onChange={(event) => {
+                      const nextId = event.target.value;
+                      onChangeStyleGuideId?.(nextId);
+                      const picked = styleGuides.find((g) => g.id === nextId);
+                      if (picked?.tone) onUpdateField("tone", picked.tone);
+                      if (picked?.detail_level) onUpdateField("detailLevel", picked.detail_level);
+                      if (picked?.summary_layout) onChangeSummaryLayout?.(picked.summary_layout);
+                    }}
+                  >
+                    {styleGuides.map((guide) => (
+                      <option key={guide.id} value={guide.id}>
+                        {guide.name}
+                        {guide.is_default ? " (default)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : null}
               <div>
                 <label className="label" htmlFor="create-exclusions">
                   Exclude

@@ -17,7 +17,8 @@ out/
 *.tsbuildinfo
 
 # Local data: database, blobs, logs, uploads, backups. Never commit.
-data/
+/data/
+apps/api/data/
 *.db
 *.db-wal
 *.db-shm

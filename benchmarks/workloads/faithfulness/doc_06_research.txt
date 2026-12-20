@@ -1,0 +1,6 @@
+Solar Microgrid Storage Lab Note — Batch B19
+Test Setup: 48V lithium iron phosphate pack rated at 20 kWh cycled inside a 25 degrees Celsius chamber.
+Measured round-trip DC efficiency averaged 91.8 percent over 500 full charge-discharge cycles.
+Retained usable capacity after 500 cycles measured 94.2 percent of the initial baseline.
+Maximum peak discharge temperature recorded on cell bank 3 was 36.7 degrees Celsius under a 10 kW load.
+Next Experiment: Repeat thermal soak testing at 40 degrees Celsius for 200 additional cycles.

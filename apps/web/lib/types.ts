@@ -567,7 +567,24 @@ export interface ConversionRecord {
   note: string;
 }
 
-export type AccountRole = "admin" | "supervisor";
+export type AccountRole = "admin" | "author" | "reviewer" | "supervisor";
+
+export interface OrgStyleGuide {
+  id: string;
+  name: string;
+  description: string;
+  tone: string;
+  detail_level: string;
+  style: string;
+  summary_layout: string;
+  citation_style: string;
+  instructions: string;
+  is_builtin: boolean;
+  is_default: boolean;
+  created_by: string;
+  created_at: string | null;
+  updated_at: string | null;
+}
 
 export interface AuthUser {
   id: string;

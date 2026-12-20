@@ -1,0 +1,93 @@
+{
+  "mode": "deterministic",
+  "is_mock_router": true,
+  "available": true,
+  "generated_at": "2026-12-20T08:55:58Z",
+  "source_pdf_pages": 50,
+  "source_pdf_bytes": 19198,
+  "source_evidence_count": 103,
+  "pdf50_ingest_and_ces_ms": 469.0,
+  "transformation_status": "GENERATED_WITH_WARNINGS",
+  "output_count": 5,
+  "artifact_count": 7,
+  "total_wall_ms": 4013.0,
+  "total_wall_seconds": 4.013,
+  "pipeline_timings_ms": {
+    "source_resolution_ms": 1.23,
+    "planning_ms": 11.45,
+    "workflow_generation_ms": 216.94,
+    "content_validation_ms": 0.24,
+    "rendering_ms": 3484.05,
+    "artifact_validation_ms": 77.71,
+    "persistence_ms": 96.22,
+    "total_ms": 3933.59
+  },
+  "per_output": [
+    {
+      "deliverable_id": "writ.research_summary",
+      "status": "GENERATED_WITH_WARNINGS",
+      "formats": [
+        "pdf",
+        "md"
+      ],
+      "artifact_count": 2,
+      "total_ms": null,
+      "rendering_ms": null,
+      "content_validation_ms": null,
+      "artifact_validation_ms": null
+    },
+    {
+      "deliverable_id": "writ.faq_document",
+      "status": "GENERATED_WITH_WARNINGS",
+      "formats": [
+        "md",
+        "html"
+      ],
+      "artifact_count": 2,
+      "total_ms": null,
+      "rendering_ms": null,
+      "content_validation_ms": null,
+      "artifact_validation_ms": null
+    },
+    {
+      "deliverable_id": "pres.pitch_deck",
+      "status": "GENERATED_WITH_WARNINGS",
+      "formats": [
+        "pptx"
+      ],
+      "artifact_count": 1,
+      "total_ms": null,
+      "rendering_ms": null,
+      "content_validation_ms": null,
+      "artifact_validation_ms": null
+    },
+    {
+      "deliverable_id": "writ.management_memo",
+      "status": "GENERATED_WITH_WARNINGS",
+      "formats": [
+        "pdf"
+      ],
+      "artifact_count": 1,
+      "total_ms": null,
+      "rendering_ms": null,
+      "content_validation_ms": null,
+      "artifact_validation_ms": null
+    },
+    {
+      "deliverable_id": "soc.linkedin_post",
+      "status": "GENERATED_WITH_WARNINGS",
+      "formats": [
+        "txt"
+      ],
+      "artifact_count": 1,
+      "total_ms": null,
+      "rendering_ms": null,
+      "content_validation_ms": null,
+      "artifact_validation_ms": null
+    }
+  ],
+  "targets": {
+    "nfr_under_30s": true,
+    "r1_under_60s": true
+  }
+}

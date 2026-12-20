@@ -53,7 +53,14 @@ def extract_session_token(request: Request) -> str | None:
 
 
 def principal_from_account(account) -> Principal:  # type: ignore[no-untyped-def]
-    role = Role.ADMINISTRATOR.value if account.role == "admin" else Role.SUPERVISOR.value
+    raw_role = (getattr(account, "role", "") or "").strip().lower()
+    if raw_role == "admin":
+        role = Role.ADMINISTRATOR.value
+    elif raw_role == "reviewer":
+        role = Role.REVIEWER.value
+    else:
+        # Both 'author' and legacy 'supervisor' map to non-approving creator permissions.
+        role = Role.SUPERVISOR.value
     return Principal(
         id=account.id,
         display_name=account.name,
@@ -105,6 +112,14 @@ def _policy_for(request: Request, session: Session) -> PolicyEnforcer:
                 "Sign in again to continue.",
             )
         return PolicyEnforcer(principal_from_account(account), session=session)
+
+    if getattr(get_settings(), "require_auth", False):
+        raise DynamismError(
+            ErrorCode.UNAUTHORIZED,
+            401,
+            "Authentication required",
+            "Sign in with a valid account session to access this endpoint.",
+        )
 
     return PolicyEnforcer(local_principal(), session=session)
 

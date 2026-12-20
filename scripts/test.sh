@@ -9,7 +9,7 @@ export PYTHONPATH=apps/api
 echo "== Python lint =="
 "$ruff" check apps services tests benchmarks scripts
 echo "== Python tests =="
-"$py" -m pytest -q
+"$py" -m pytest --cov=dynamism --cov-report=term-missing --cov-fail-under=60 -q
 echo "== Frontend typecheck =="
 (cd apps/web && npm run typecheck)
 echo "== Frontend tests =="

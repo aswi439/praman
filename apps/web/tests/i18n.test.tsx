@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { LanguageProvider, LanguageSwitcher } from "@/components/i18n/language-provider";
-import { translateUiText } from "@/components/i18n/translator";
+import { SUPPORTED_LOCALES, translateUiText } from "@/components/i18n/translator";
 
 function SampleHarness() {
   const [count, setCount] = useState(2);
@@ -57,6 +57,18 @@ describe("trilingual i18n translator & provider", () => {
     // Preserves technical IDs and URLs untouched
     expect(translateUiText("trq_01MA8RCR6D6GJDM08H9WQB23TJ", "hi")).toBe("trq_01MA8RCR6D6GJDM08H9WQB23TJ");
     expect(translateUiText("http://127.0.0.1:8000", "te")).toBe("http://127.0.0.1:8000");
+
+    // Telugu script shortLabel fix (never Devanagari "ते")
+    const teMeta = SUPPORTED_LOCALES.find((loc) => loc.code === "te");
+    expect(teMeta?.shortLabel).toBe("తె");
+
+    // New Phase-2 tour, false-flag, and login labels
+    expect(translateUiText("Replay tour", "hi")).toBe("टूर फिर से चलाएँ");
+    expect(translateUiText("Replay tour", "te")).toBe("టూర్‌ను మళ్లీ చూడండి");
+    expect(translateUiText("Mark false flag", "hi")).toBe("फ़ॉल्स फ़्लैग चिह्नित करें");
+    expect(translateUiText("Mark false flag", "te")).toBe("ఫాల్స్ ఫ్లాగ్‌గా గుర్తించండి");
+    expect(translateUiText("Author Portal", "te")).toBe("ఆథర్ పోర్టల్");
+    expect(translateUiText("Reviewer Portal", "hi")).toBe("रिव्यूअर पोर्टल");
   });
 
   it("switches EN -> HI -> TE -> EN losslessly, updates attributes, and skips data-no-translate", async () => {

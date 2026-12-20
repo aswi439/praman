@@ -1,0 +1,6 @@
+Cold-Chain Inventory Inspection SOP — Rev 4.1
+Required Storage Range: Maintain temperature-sensitive supplies strictly between 2 and 8 degrees Celsius.
+Monitoring Frequency: Automated probes log readings every 10 minutes and trigger an alert if temperature exits range for 15 minutes.
+Visual Inspection: Warehouse clerks inspect seal integrity, batch codes, and expiry dates for 100 percent of incoming pallets.
+Quarantine Rule: Any pallet experiencing temperature excursion above 8 degrees Celsius for more than 30 minutes is tagged HOLD pending QA review.
+Record Retention: Signed inspection logs must be archived locally for 7 years.

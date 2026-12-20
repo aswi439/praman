@@ -6,10 +6,13 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { api, getSessionToken } from "@/lib/api";
+import type { AccountRole } from "@/lib/types";
 
 import { useOptionalAuth } from "./auth/auth-provider";
 import { LanguageSwitcher } from "./i18n/language-provider";
 import { BellIcon, ChevronIcon, LogOutIcon, PlusIcon, SettingsIcon } from "./icons";
+import { OnboardingTour, ReplayTourButton } from "./onboarding/onboarding-tour";
+import { AlertCueToggle } from "./toast";
 import {
   KineticAmbientShapes,
   KineticToggleButton,
@@ -26,7 +29,7 @@ function isChildActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-function isWorkspaceActive(pathname: string, workspace: WorkspaceNavItem, role?: "admin" | "supervisor" | null): boolean {
+function isWorkspaceActive(pathname: string, workspace: WorkspaceNavItem, role?: AccountRole | null): boolean {
   return workspaceForPath(pathname, role)?.id === workspace.id;
 }
 
@@ -234,8 +237,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const auth = useOptionalAuth();
   const role = auth?.user?.role ?? null;
-  const isSupervisor = role === "supervisor";
-  const homeHref = isSupervisor ? "/supervisor-portal" : "/dashboard";
+  const isSupervisor = role === "supervisor" || role === "author";
+  const isReviewer = role === "reviewer";
+  const homeHref = isReviewer ? "/review" : isSupervisor ? "/supervisor-portal" : "/dashboard";
   const createHref = isSupervisor ? "/supervisor-portal/create" : "/transformations/new";
   const [mounted, setMounted] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -448,17 +452,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         }`}
       >
         <header className="sticky top-0 z-30 border-b border-subtle bg-white/95 backdrop-blur">
-          <div className="flex h-[60px] items-center gap-3 px-4 sm:px-6">
+          <div className="flex min-h-[60px] flex-wrap items-center gap-2 px-3 py-2 sm:gap-3 sm:px-6">
             {!sidebarOpen ? (
               <KineticToggleButton open={sidebarOpen} onClick={() => setSidebarOpen(true)} />
             ) : null}
-            <div className="ml-auto flex items-center gap-2">
+            <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
               <LanguageSwitcher compact />
-              <Notifications isSupervisor={isSupervisor} />
-              {!isSupervisor ? (
+              <AlertCueToggle />
+              <ReplayTourButton compact />
+              <Notifications isSupervisor={isSupervisor} isReviewer={isReviewer} />
+              {!isSupervisor && !isReviewer ? (
                 <Link
                   href="/settings"
-                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[#d4d4d8] bg-white text-secondary transition-colors hover:border-[#0a0a0a] hover:bg-[#fafafa] hover:text-primary"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#d4d4d8] bg-white text-secondary transition-colors hover:border-[#0a0a0a] hover:bg-[#fafafa] hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fb0000]"
                   aria-label="Settings"
                   title="Settings"
                 >
@@ -466,7 +472,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </Link>
               ) : null}
               {auth?.user ? (
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5 sm:gap-2">
                   <span className="hidden items-center gap-1.5 rounded-full border border-[#e4e4e7] bg-[#fafafa] px-2.5 py-1 font-mono text-[10.5px] font-semibold text-[#0a0a0a] sm:inline-flex">
                     <span
                       className={`h-2 w-2 rounded-full ${
@@ -478,18 +484,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <button
                     type="button"
                     onClick={() => void auth.logout()}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#0a0a0a] bg-white px-3.5 text-xs font-semibold text-[#0a0a0a] transition-colors hover:border-[#fb0000] hover:bg-[#fb0000] hover:text-white"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#0a0a0a] bg-white px-2.5 text-xs font-semibold text-[#0a0a0a] transition-colors hover:border-[#fb0000] hover:bg-[#fb0000] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fb0000] sm:px-3.5"
                     aria-label="Sign out"
                     title="Log out"
                   >
                     <LogOutIcon size={14} />
-                    <span>Log out</span>
+                    <span className="hidden sm:inline">Log out</span>
                   </button>
                 </div>
               ) : auth ? (
                 <Link
                   href="/login"
-                  className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#0a0a0a] bg-white px-3.5 text-xs font-semibold text-[#0a0a0a] transition-colors hover:bg-[#0a0a0a] hover:text-white"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#0a0a0a] bg-white px-3 text-xs font-semibold text-[#0a0a0a] transition-colors hover:bg-[#0a0a0a] hover:text-white"
                 >
                   Sign in
                 </Link>
@@ -497,13 +503,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
         </header>
-        <main className="app-main min-w-0 flex-1 px-4 pb-24 pt-5 sm:px-6 lg:pb-28">{children}</main>
+        <main className="app-main min-w-0 flex-1 px-3 pb-24 pt-5 sm:px-6 lg:pb-28">{children}</main>
+        <OnboardingTour />
       </div>
     </div>
   );
 }
 
-function Notifications({ isSupervisor = false }: { isSupervisor?: boolean }) {
+function Notifications({ isSupervisor = false, isReviewer = false }: { isSupervisor?: boolean; isReviewer?: boolean }) {
   const [pending, setPending] = useState(0);
   const [issues, setIssues] = useState(0);
 
@@ -519,6 +526,14 @@ function Notifications({ isSupervisor = false }: { isSupervisor?: boolean }) {
           if (!active) return;
           setIssues(Object.values(health.components).filter((component) => component.status !== "ok").length);
           setPending(supReviews ? supReviews.count : 0);
+        } else if (isReviewer) {
+          const [health, queue] = await Promise.all([
+            api.health(),
+            api.reviewQueue({ status: "AWAITING_HUMAN_REVIEW", limit: 50 }).catch(() => null),
+          ]);
+          if (!active) return;
+          setIssues(Object.values(health.components).filter((component) => component.status !== "ok").length);
+          setPending(queue ? queue.count : 0);
         } else {
           const [health, queue, supReviews] = await Promise.all([
             api.health(),
@@ -539,7 +554,7 @@ function Notifications({ isSupervisor = false }: { isSupervisor?: boolean }) {
       active = false;
       window.clearInterval(timer);
     };
-  }, [isSupervisor]);
+  }, [isSupervisor, isReviewer]);
 
   const badge = pending > 0 ? pending : issues;
   const label =
@@ -550,9 +565,11 @@ function Notifications({ isSupervisor = false }: { isSupervisor?: boolean }) {
         : "Nothing requires attention";
   const targetHref = isSupervisor
     ? "/supervisor-portal"
-    : pending > 0
-      ? "/supervisor"
-      : "/settings/system";
+    : isReviewer
+      ? "/review"
+      : pending > 0
+        ? "/supervisor"
+        : "/settings/system";
   return (
     <Link
       href={targetHref}

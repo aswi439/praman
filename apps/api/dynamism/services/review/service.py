@@ -29,6 +29,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ...context import get_deliverable_registry, get_settings, get_store
+from ...db.auth_models import ClaimFlagOverride
 from ...db.ces_models import CesContradiction, Claim, EvidenceRecord
 from ...db.deliverable_models import Artifact, TransformationOutput, TransformationRequest
 from ...db.models import (
@@ -659,6 +660,30 @@ def review_workspace(session: Session, version_id: str, enforcer: PolicyEnforcer
     export_eligibility = _export_eligibility(
         session, version, deliverable, output, artifacts, approval, enforcer
     )
+    claim_flag_overrides = _claim_flag_overrides_for_version(session, version.id)
+    verification_payload = dict(security.get("verification") or {})
+    raw_counts = verification_payload.get("counts") if isinstance(verification_payload.get("counts"), dict) else {}
+    raw_unresolved = int(raw_counts.get("unsupported", 0) or 0) + int(raw_counts.get("contradicted", 0) or 0)
+    override_by_key = {row["claim_key"]: row for row in claim_flag_overrides}
+    false_flagged_count = sum(1 for row in claim_flag_overrides if row["resolution"] == "false_flag")
+    v_claims = verification_payload.get("claims")
+    if isinstance(v_claims, list):
+        adjusted_unresolved = 0
+        for idx, item in enumerate(v_claims):
+            if not isinstance(item, dict):
+                continue
+            st = str(item.get("status") or "").lower()
+            if st in {"unsupported", "contradicted"}:
+                ck = f"ver:{item.get('section_id', '')}:{item.get('block_index', idx)}"
+                ov = override_by_key.get(ck)
+                if not ov or ov["resolution"] != "false_flag":
+                    adjusted_unresolved += 1
+        verification_payload["raw_unresolved_count"] = raw_unresolved
+        verification_payload["unresolved_count"] = adjusted_unresolved
+    else:
+        verification_payload["raw_unresolved_count"] = raw_unresolved
+        verification_payload["unresolved_count"] = max(0, raw_unresolved - false_flagged_count)
+    verification_payload["false_flagged_count"] = false_flagged_count
 
     artifact_payloads = []
     for artifact in artifacts:
@@ -736,7 +761,8 @@ def review_workspace(session: Session, version_id: str, enforcer: PolicyEnforcer
         "artifacts": artifact_payloads,
         "versions": [_version_summary(session, item, latest_id) for item in versions],
         "evidence": evidence,
-        "verification": security["verification"],
+        "verification": verification_payload,
+        "claim_flag_overrides": claim_flag_overrides,
         "security": security,
         "comments": [
             {
@@ -791,6 +817,7 @@ def review_workspace(session: Session, version_id: str, enforcer: PolicyEnforcer
             "edit": enforcer.can(Action.DELIVERABLE_WRITE, deliverable.project_id),
             "comment": enforcer.can(Action.CLAIM_REVIEW, deliverable.project_id)
             or enforcer.can(Action.DELIVERABLE_WRITE, deliverable.project_id),
+            "review_claims": enforcer.can(Action.CLAIM_REVIEW, deliverable.project_id),
             "regenerate": enforcer.can(Action.REVIEW_REGENERATE, deliverable.project_id),
             "revalidate": enforcer.can(Action.SECURITY_WRITE, deliverable.project_id)
             or enforcer.can(Action.RELEASE_APPROVE, deliverable.project_id)
@@ -2381,4 +2408,134 @@ def export_formats_for_version(session: Session, version_id: str, enforcer: Poli
         ],
         "note": EXPORTABLE_FORMATS_NOTE,
     }
+
+
+def _claim_flag_overrides_for_version(session: Session, version_id: str) -> list[dict[str, Any]]:
+    rows = list(
+        session.execute(
+            select(ClaimFlagOverride)
+            .where(ClaimFlagOverride.version_id == version_id)
+            .order_by(ClaimFlagOverride.updated_at.desc(), ClaimFlagOverride.id.desc())
+        ).scalars()
+    )
+    return [
+        {
+            "id": row.id,
+            "version_id": row.version_id,
+            "claim_key": row.claim_key,
+            "original_status": row.original_status,
+            "resolution": row.resolution,
+            "note": row.note,
+            "reviewer_account_id": row.reviewer_account_id,
+            "reviewer_name": row.reviewer_name,
+            "reviewer_role": row.reviewer_role,
+            "created_at": _iso(row.created_at),
+            "updated_at": _iso(row.updated_at),
+        }
+        for row in rows
+    ]
+
+
+def mark_claim_false_flag(
+    session: Session,
+    version_id: str,
+    *,
+    claim_key: str,
+    original_status: str,
+    resolution: str,
+    note: str,
+    enforcer: PolicyEnforcer,
+) -> dict[str, Any]:
+    """Persist a reviewer false-flag or confirmed-issue decision without overwriting automated verdicts."""
+    version, deliverable = _require_version(session, version_id, enforcer)
+    enforcer.enforce(Action.CLAIM_REVIEW, project_id=deliverable.project_id)
+    clean_key = (claim_key or "").strip()[:128]
+    clean_note = (note or "").strip()
+    if not clean_key:
+        raise ReviewError(ErrorCode.VALIDATION_FAILED, 422, "Missing claim key", "claim_key is required.")
+    if len(clean_note) < 3:
+        raise ReviewError(
+            ErrorCode.VALIDATION_FAILED, 422, "Note required", "Provide a short reviewer rationale (min 3 chars)."
+        )
+    if resolution not in {"false_flag", "confirmed_issue"}:
+        raise ReviewError(
+            ErrorCode.VALIDATION_FAILED,
+            422,
+            "Invalid resolution",
+            "resolution must be 'false_flag' or 'confirmed_issue'.",
+        )
+
+    now = _now()
+    existing = session.execute(
+        select(ClaimFlagOverride).where(
+            ClaimFlagOverride.version_id == version.id,
+            ClaimFlagOverride.claim_key == clean_key,
+        )
+    ).scalar_one_or_none()
+    if existing is None:
+        existing = ClaimFlagOverride(
+            id=new_id("cfo"),
+            version_id=version.id,
+            claim_key=clean_key,
+            original_status=(original_status or "UNSUPPORTED").strip()[:30],
+            resolution=resolution,
+            note=clean_note[:2000],
+            reviewer_account_id=enforcer.principal.id,
+            reviewer_name=enforcer.principal.display_name[:120],
+            reviewer_role=enforcer.principal.role[:30],
+            created_at=now,
+            updated_at=now,
+        )
+        session.add(existing)
+    else:
+        # Never overwrite original_status so the automated verdict stays auditable.
+        existing.resolution = resolution
+        existing.note = clean_note[:2000]
+        existing.reviewer_account_id = enforcer.principal.id
+        existing.reviewer_name = enforcer.principal.display_name[:120]
+        existing.reviewer_role = enforcer.principal.role[:30]
+        existing.updated_at = now
+
+    session.flush()
+    payload = {
+        "user_id": enforcer.principal.user_id or enforcer.principal.id,
+        "actor_id": enforcer.principal.id,
+        "actor_name": enforcer.principal.display_name,
+        "role": enforcer.principal.role,
+        "project_id": deliverable.project_id,
+        "version_id": version.id,
+        "claim_key": clean_key,
+        "original_status": existing.original_status,
+        "resolution": resolution,
+        "timestamp": _iso(now),
+    }
+    audit.record(
+        session,
+        action="review.claim_false_flag",
+        resource_type="claim_flag_override",
+        resource_id=existing.id,
+        payload=payload,
+        actor=enforcer.principal.id,
+    )
+    emit(session, "review.claim_false_flag", task_id=deliverable.task_id, payload=payload)
+
+    ws = review_workspace(session, version.id, enforcer)
+    return {
+        "override": {
+            "id": existing.id,
+            "version_id": existing.version_id,
+            "claim_key": existing.claim_key,
+            "original_status": existing.original_status,
+            "resolution": existing.resolution,
+            "note": existing.note,
+            "reviewer_account_id": existing.reviewer_account_id,
+            "reviewer_name": existing.reviewer_name,
+            "reviewer_role": existing.reviewer_role,
+            "created_at": _iso(existing.created_at),
+            "updated_at": _iso(existing.updated_at),
+        },
+        "claim_flag_overrides": ws["claim_flag_overrides"],
+        "verification": ws["verification"],
+    }
+
 

@@ -1,0 +1,6 @@
+Remote Work and Data Handling Policy v3.2
+Effective Date: 15 January 2026. Scope: All 140 full-time staff across 4 regional offices.
+Core Rule: Confidential datasets must remain on encrypted local workstations and must not be uploaded to external cloud AI services.
+Audit Cadence: Security leads perform access reviews every 90 days and revoke inactive credentials within 24 hours.
+Compliance Result: In Q4 2025, 98.5 percent of workstations passed full-disk encryption checks.
+Exception Process: Temporary offline transfers require written approval from a security officer valid for 14 days maximum.

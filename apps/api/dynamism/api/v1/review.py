@@ -61,6 +61,13 @@ class ExportCreate(BaseModel):
     acknowledge_security_alerts: bool = False
 
 
+class ClaimFalseFlagRequest(BaseModel):
+    claim_key: str = Field(min_length=1, max_length=128)
+    original_status: str = Field(min_length=1, max_length=30)
+    resolution: str = Field(pattern=r"^(false_flag|confirmed_issue)$")
+    note: str = Field(min_length=3, max_length=2000)
+
+
 # --------------------------------------------------------------------------- review reads
 @router.get("/reviews/queue")
 def review_queue(
@@ -191,6 +198,24 @@ def resolve_comment(
     enforcer: PolicyEnforcer = Depends(policy),
 ) -> dict[str, object]:
     return service.resolve_comment(session, comment_id, enforcer)
+
+
+@router.post("/reviews/{version_id}/claims/false-flag")
+def mark_claim_false_flag(
+    version_id: str,
+    body: ClaimFalseFlagRequest,
+    session: Session = Depends(db_session),
+    enforcer: PolicyEnforcer = Depends(policy),
+) -> dict[str, object]:
+    return service.mark_claim_false_flag(
+        session,
+        version_id,
+        claim_key=body.claim_key,
+        original_status=body.original_status,
+        resolution=body.resolution,
+        note=body.note,
+        enforcer=enforcer,
+    )
 
 
 @router.post("/reviews/{version_id}/approve")

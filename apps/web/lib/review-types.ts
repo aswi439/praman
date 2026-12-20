@@ -172,6 +172,20 @@ export interface ReviewApproval {
   created_at: string;
 }
 
+export interface ClaimFlagOverride {
+  id: string;
+  version_id: string;
+  claim_key: string;
+  original_status: string;
+  resolution: "false_flag" | "confirmed_issue";
+  note: string;
+  reviewer_account_id: string;
+  reviewer_name: string;
+  reviewer_role: string;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
 export interface ReviewEligibility {
   can_approve: boolean;
   blocking_reasons: string[];
@@ -253,6 +267,7 @@ export interface ReviewWorkspaceResponse {
   versions: ReviewVersionSummary[];
   evidence: ReviewEvidence;
   verification: Record<string, unknown>;
+  claim_flag_overrides?: ClaimFlagOverride[];
   security: ReviewSecurity;
   comments: ReviewComment[];
   approvals: ReviewApproval[];
@@ -272,6 +287,7 @@ export interface ReviewWorkspaceResponse {
     reject: boolean;
     edit: boolean;
     comment: boolean;
+    review_claims?: boolean;
     regenerate: boolean;
     revalidate: boolean;
     export: boolean;

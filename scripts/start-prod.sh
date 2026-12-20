@@ -57,6 +57,7 @@ fi
 
 export PYTHONPATH="$root/apps/api:$root"
 export DYNAMISM_REPO_ROOT="$root"
+export DYNAMISM_REQUIRE_AUTH="${DYNAMISM_REQUIRE_AUTH:-true}"
 
 start_process() {
   local name="$1"; shift

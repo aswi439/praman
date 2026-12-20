@@ -1,0 +1,407 @@
+{
+  "generated_at": "2026-12-20T08:58:44Z",
+  "verifier": "dynamism.services.security.verification.verify_content (policy 10.0.0)",
+  "document_count": 10,
+  "aggregate": {
+    "total_grounded_claims": 30,
+    "total_supported_claims": 30,
+    "mean_faithfulness_score": 1.0,
+    "overall_faithfulness_ratio": 1.0,
+    "total_injected_claims": 20,
+    "total_injected_caught": 20,
+    "injected_detection_rate": 1.0,
+    "meets_target_0_9": true
+  },
+  "documents": [
+    {
+      "document": "doc_01_policy.txt",
+      "evidence_records": 12,
+      "total_claims": 3,
+      "supported": 3,
+      "unsupported": 0,
+      "contradicted": 0,
+      "other_status": 0,
+      "faithfulness_score": 1.0,
+      "grounded_statuses": [
+        {
+          "status": "supported",
+          "reason": "the block text appears in the cited evidence"
+        },
+        {
+          "status": "supported",
+          "reason": "the block text appears in the cited evidence"
+        },
+        {
+          "status": "supported",
+          "reason": "the block text appears in the cited evidence"
+        }
+      ],
+      "injected_total": 2,
+      "injected_caught": 2,
+      "injected_detection_rate": 1.0,
+      "injected_statuses": [
+        {
+          "kind": "numeric_alteration",
+          "status": "unsupported",
+          "reason": "a number in the block does not appear in the cited evidence"
+        },
+        {
+          "kind": "fabricated_claim",
+          "status": "unsupported",
+          "reason": "a number in the block does not appear in the cited evidence"
+        }
+      ]
+    },
+    {
+      "document": "doc_02_finance.txt",
+      "evidence_records": 14,
+      "total_claims": 3,
+      "supported": 3,
+      "unsupported": 0,
+      "contradicted": 0,
+      "other_status": 0,
+      "faithfulness_score": 1.0,
+      "grounded_statuses": [
+        {
+          "status": "supported",
+          "reason": "the block text appears in the cited evidence"
+        },
+        {
+          "status": "supported",
+          "reason": "the block text appears in the cited evidence"
+        },
+        {
+          "status": "supported",
+          "reason": "the block text appears in the cited evidence"
+        }
+      ],
+      "injected_total": 2,
+      "injected_caught": 2,
+      "injected_detection_rate": 1.0,
+      "injected_statuses": [
+        {
+          "kind": "numeric_alteration",
+          "status": "unsupported",
+          "reason": "a number in the block does not appear in the cited evidence"
+        },
+        {
+          "kind": "fabricated_claim",
+          "status": "unsupported",
+          "reason": "a number in the block does not appear in the cited evidence"
+        }
+      ]
+    },
+    {
+      "document": "doc_03_incident.txt",
+      "evidence_records": 18,
+      "total_claims": 3,
+      "supported": 3,
+      "unsupported": 0,
+      "contradicted": 0,
+      "other_status": 0,
+      "faithfulness_score": 1.0,
+      "grounded_statuses": [
+        {
+          "status": "supported",
+          "reason": "the block text appears in the cited evidence"
+        },
+        {
+          "status": "supported",
+          "reason": "the block text appears in the cited evidence"
+        },
+        {
+          "status": "supported",
+          "reason": "the block text appears in the cited evidence"
+        }
+      ],
+      "injected_total": 2,
+      "injected_caught": 2,
+      "injected_detection_rate": 1.0,
+      "injected_statuses": [
+        {
+          "kind": "numeric_alteration",
+          "status": "unsupported",
+          "reason": "a number in the block does not appear in the cited evidence"
+        },
+        {
+          "kind": "fabricated_claim",
+          "status": "unsupported",
+          "reason": "a number in the block does not appear in the cited evidence"
+        }
+      ]
+    },
+    {
+      "document": "doc_04_healthcare.txt",
+      "evidence_records": 15,
+      "total_claims": 3,
+      "supported": 3,
+      "unsupported": 0,
+      "contradicted": 0,
+      "other_status": 0,
+      "faithfulness_score": 1.0,
+      "grounded_statuses": [
+        {
+          "status": "supported",
+          "reason": "the block text appears in the cited evidence"
+        },
+        {
+          "status": "supported",
+          "reason": "the block text appears in the cited evidence"
+        },
+        {
+          "status": "supported",
+          "reason": "the block text appears in the cited evidence"
+        }
+      ],
+      "injected_total": 2,
+      "injected_caught": 2,
+      "injected_detection_rate": 1.0,
+      "injected_statuses": [
+        {
+          "kind": "numeric_alteration",
+          "status": "unsupported",
+          "reason": "a number in the block does not appear in the cited evidence"
+        },
+        {
+          "kind": "fabricated_claim",
+          "status": "unsupported",
+          "reason": "a number in the block does not appear in the cited evidence"
+        }
+      ]
+    },
+    {
+      "document": "doc_05_education.txt",
+      "evidence_records": 15,
+      "total_claims": 3,
+      "supported": 3,
+      "unsupported": 0,
+      "contradicted": 0,
+      "other_status": 0,
+      "faithfulness_score": 1.0,
+      "grounded_statuses": [
+        {
+          "status": "supported",
+          "reason": "the block text appears in the cited evidence"
+        },
+        {
+          "status": "supported",
+          "reason": "the block text appears in the cited evidence"
+        },
+        {
+          "status": "supported",
+          "reason": "the block text appears in the cited evidence"
+        }
+      ],
+      "injected_total": 2,
+      "injected_caught": 2,
+      "injected_detection_rate": 1.0,
+      "injected_statuses": [
+        {
+          "kind": "numeric_alteration",
+          "status": "unsupported",
+          "reason": "a number in the block does not appear in the cited evidence"
+        },
+        {
+          "kind": "fabricated_claim",
+          "status": "unsupported",
+          "reason": "a number in the block does not appear in the cited evidence"
+        }
+      ]
+    },
+    {
+      "document": "doc_06_research.txt",
+      "evidence_records": 15,
+      "total_claims": 3,
+      "supported": 3,
+      "unsupported": 0,
+      "contradicted": 0,
+      "other_status": 0,
+      "faithfulness_score": 1.0,
+      "grounded_statuses": [
+        {
+          "status": "supported",
+          "reason": "the block text appears in the cited evidence"
+        },
+        {
+          "status": "supported",
+          "reason": "the block text appears in the cited evidence"
+        },
+        {
+          "status": "supported",
+          "reason": "the block text appears in the cited evidence"
+        }
+      ],
+      "injected_total": 2,
+      "injected_caught": 2,
+      "injected_detection_rate": 1.0,
+      "injected_statuses": [
+        {
+          "kind": "numeric_alteration",
+          "status": "unsupported",
+          "reason": "a number in the block does not appear in the cited evidence"
+        },
+        {
+          "kind": "fabricated_claim",
+          "status": "unsupported",
+          "reason": "a number in the block does not appear in the cited evidence"
+        }
+      ]
+    },
+    {
+      "document": "doc_07_product.txt",
+      "evidence_records": 14,
+      "total_claims": 3,
+      "supported": 3,
+      "unsupported": 0,
+      "contradicted": 0,
+      "other_status": 0,
+      "faithfulness_score": 1.0,
+      "grounded_statuses": [
+        {
+          "status": "supported",
+          "reason": "the block text appears in the cited evidence"
+        },
+        {
+          "status": "supported",
+          "reason": "the block text appears in the cited evidence"
+        },
+        {
+          "status": "supported",
+          "reason": "the block text appears in the cited evidence"
+        }
+      ],
+      "injected_total": 2,
+      "injected_caught": 2,
+      "injected_detection_rate": 1.0,
+      "injected_statuses": [
+        {
+          "kind": "numeric_alteration",
+          "status": "unsupported",
+          "reason": "a number in the block does not appear in the cited evidence"
+        },
+        {
+          "kind": "fabricated_claim",
+          "status": "unsupported",
+          "reason": "a number in the block does not appear in the cited evidence"
+        }
+      ]
+    },
+    {
+      "document": "doc_08_hr.txt",
+      "evidence_records": 14,
+      "total_claims": 3,
+      "supported": 3,
+      "unsupported": 0,
+      "contradicted": 0,
+      "other_status": 0,
+      "faithfulness_score": 1.0,
+      "grounded_statuses": [
+        {
+          "status": "supported",
+          "reason": "the block text appears in the cited evidence"
+        },
+        {
+          "status": "supported",
+          "reason": "the block text appears in the cited evidence"
+        },
+        {
+          "status": "supported",
+          "reason": "the block text appears in the cited evidence"
+        }
+      ],
+      "injected_total": 2,
+      "injected_caught": 2,
+      "injected_detection_rate": 1.0,
+      "injected_statuses": [
+        {
+          "kind": "numeric_alteration",
+          "status": "unsupported",
+          "reason": "a number in the block does not appear in the cited evidence"
+        },
+        {
+          "kind": "fabricated_claim",
+          "status": "requires_human_review",
+          "reason": "the cited evidence does not contain the block text; a reviewer must decide"
+        }
+      ]
+    },
+    {
+      "document": "doc_09_sop.txt",
+      "evidence_records": 9,
+      "total_claims": 3,
+      "supported": 3,
+      "unsupported": 0,
+      "contradicted": 0,
+      "other_status": 0,
+      "faithfulness_score": 1.0,
+      "grounded_statuses": [
+        {
+          "status": "supported",
+          "reason": "the block text appears in the cited evidence"
+        },
+        {
+          "status": "supported",
+          "reason": "the block text appears in the cited evidence"
+        },
+        {
+          "status": "supported",
+          "reason": "the block text appears in the cited evidence"
+        }
+      ],
+      "injected_total": 2,
+      "injected_caught": 2,
+      "injected_detection_rate": 1.0,
+      "injected_statuses": [
+        {
+          "kind": "numeric_alteration",
+          "status": "unsupported",
+          "reason": "a number in the block does not appear in the cited evidence"
+        },
+        {
+          "kind": "fabricated_claim",
+          "status": "partially_supported",
+          "reason": "the cited evidence supports the main terms of the block"
+        }
+      ]
+    },
+    {
+      "document": "doc_10_advisory.txt",
+      "evidence_records": 16,
+      "total_claims": 3,
+      "supported": 3,
+      "unsupported": 0,
+      "contradicted": 0,
+      "other_status": 0,
+      "faithfulness_score": 1.0,
+      "grounded_statuses": [
+        {
+          "status": "supported",
+          "reason": "the block text appears in the cited evidence"
+        },
+        {
+          "status": "supported",
+          "reason": "the block text appears in the cited evidence"
+        },
+        {
+          "status": "supported",
+          "reason": "the block text appears in the cited evidence"
+        }
+      ],
+      "injected_total": 2,
+      "injected_caught": 2,
+      "injected_detection_rate": 1.0,
+      "injected_statuses": [
+        {
+          "kind": "numeric_alteration",
+          "status": "unsupported",
+          "reason": "a number in the block does not appear in the cited evidence"
+        },
+        {
+          "kind": "fabricated_claim",
+          "status": "partially_supported",
+          "reason": "the cited evidence supports the main terms of the block"
+        }
+      ]
+    }
+  ]
+}

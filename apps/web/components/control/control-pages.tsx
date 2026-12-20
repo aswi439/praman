@@ -644,15 +644,26 @@ export function AuditLogsPage() {
             <h2 className="panel-title">Security events ({events.length})</h2>
             {events.length === 0 ? <p className="mt-2 text-[12.5px] text-secondary">No security events recorded.</p> : (
               <ul className="mt-3 space-y-1.5">
-                {events.map((event, index) => (
-                  <li key={String(event.seq ?? event.id ?? index)} className="rounded-lg border border-subtle bg-[#fafafa] px-3 py-2 text-[12px]">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-medium text-primary">{String(event.type ?? "event")}</span>
-                      <span className="text-[10.5px] text-tertiary">{formatDateTime(String(event.created_at ?? ""))}</span>
-                    </div>
-                    <p className="mt-0.5 font-mono text-[10.5px] text-secondary">{JSON.stringify(event.payload ?? {}).slice(0, 220)}</p>
-                  </li>
-                ))}
+                {events.map((event, index) => {
+                  const payload = (event.payload && typeof event.payload === "object" ? event.payload : {}) as Record<string, unknown>;
+                  const actor = String(event.user ?? payload.user_id ?? payload.actor ?? "system");
+                  const actorRole = String(event.role ?? payload.role ?? "—");
+                  const action = String(event.action ?? event.type ?? "event");
+                  const ts = String(event.timestamp ?? event.created_at ?? "");
+                  return (
+                    <li key={String(event.seq ?? event.id ?? index)} className="rounded-lg border border-subtle bg-[#fafafa] px-3 py-2 text-[12px]">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-medium text-primary">{action}</span>
+                        <span className="text-[10.5px] text-tertiary">{formatDateTime(ts)}</span>
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-secondary">
+                        <span>User: <strong className="font-mono text-primary">{actor}</strong></span>
+                        <span>Role: <strong className="font-mono uppercase text-primary">{actorRole}</strong></span>
+                      </div>
+                      <p className="mt-0.5 break-all font-mono text-[10.5px] text-secondary">{JSON.stringify(payload).slice(0, 220)}</p>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </section>

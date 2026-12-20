@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { ApiError, api } from "@/lib/api";
 import type { DeliverableEntry, DeliverableMeta } from "@/lib/deliverable-types";
-import type { Health, ModelsResponse, Project, StoredFile, UrlCheck } from "@/lib/types";
+import type { Health, ModelsResponse, OrgStyleGuide, Project, StoredFile, UrlCheck } from "@/lib/types";
 
 import { LoadingState } from "../empty-state";
 import { CheckCircleIcon } from "../icons";
@@ -37,6 +37,7 @@ interface DraftState {
   infographicLayout: string;
   summaryLayout: string;
   summaryLanguage: string;
+  styleGuideId: string;
 }
 
 const EMPTY_DRAFT: DraftState = {
@@ -58,6 +59,7 @@ const EMPTY_DRAFT: DraftState = {
   infographicLayout: "auto",
   summaryLayout: "auto",
   summaryLanguage: "en",
+  styleGuideId: "",
 };
 
 // Older drafts may hold display labels; the API accepts the enum values only.
@@ -135,6 +137,7 @@ export function CreateWorkflow({ portalMode = "admin" }: { portalMode?: "admin" 
   const [newProjectName, setNewProjectName] = useState("");
   const [meta, setMeta] = useState<DeliverableMeta | null>(null);
   const [deliverables, setDeliverables] = useState<DeliverableEntry[]>([]);
+  const [styleGuides, setStyleGuides] = useState<OrgStyleGuide[]>([]);
   const [files, setFiles] = useState<StoredFile[]>([]);
   const [urlInput, setUrlInput] = useState("");
   const [urlChecks, setUrlChecks] = useState<Record<string, UrlCheck | "checking">>({});
@@ -173,6 +176,7 @@ export function CreateWorkflow({ portalMode = "admin" }: { portalMode?: "admin" 
       api.listDeliverables({ selectable: true }),
       api.health(),
       api.listModels(),
+      api.listStyleGuides(),
     ]).then((results) => {
       if (!active) return;
       if (results[0].status === "fulfilled") {
@@ -184,6 +188,17 @@ export function CreateWorkflow({ portalMode = "admin" }: { portalMode?: "admin" 
       if (results[2].status === "fulfilled") setDeliverables(results[2].value.items);
       if (results[3].status === "fulfilled") setHealth(results[3].value);
       if (results[4].status === "fulfilled") setModels(results[4].value);
+      if (results[5].status === "fulfilled") {
+        const guides = results[5].value.items;
+        setStyleGuides(guides);
+        const defaultGuide = guides.find((g) => g.is_default) ?? guides[0];
+        if (defaultGuide) {
+          setDraft((current) => ({
+            ...current,
+            styleGuideId: current.styleGuideId || defaultGuide.id,
+          }));
+        }
+      }
       setLoadingData(false);
     });
     return () => {
@@ -421,6 +436,9 @@ export function CreateWorkflow({ portalMode = "admin" }: { portalMode?: "admin" 
       if (hasSummary && effectiveSummaryLang !== "en") {
         constraints.summary_language = effectiveSummaryLang;
       }
+      if (draft.styleGuideId) {
+        constraints.style_guide_id = draft.styleGuideId;
+      }
       const created = await api.createTransformation({
         project_id: draft.projectId,
         task_id: task.id,
@@ -435,6 +453,7 @@ export function CreateWorkflow({ portalMode = "admin" }: { portalMode?: "admin" 
         objective: normalizedObjective,
         instructions: combinedInstructions,
         exclusions: draft.exclusions.trim(),
+        style_guide_id: draft.styleGuideId || undefined,
         output_constraints: Object.keys(constraints).length ? constraints : undefined,
       });
       try {
@@ -584,6 +603,8 @@ export function CreateWorkflow({ portalMode = "admin" }: { portalMode?: "admin" 
           infographicLayout={draft.infographicLayout}
           summaryLayout={draft.summaryLayout}
           summaryLanguage={draft.summaryLanguage}
+          styleGuideId={draft.styleGuideId}
+          styleGuides={styleGuides}
           sourceCount={sourceCount}
           promptGoal={draft.prompt}
           options={options}
@@ -591,6 +612,7 @@ export function CreateWorkflow({ portalMode = "admin" }: { portalMode?: "admin" 
           onChangeInfographicLayout={(value) => update("infographicLayout", value)}
           onChangeSummaryLayout={(value) => update("summaryLayout", value)}
           onChangeSummaryLanguage={(value) => update("summaryLanguage", value)}
+          onChangeStyleGuideId={(value) => update("styleGuideId", value)}
           onContinueToReview={() => setStep(3)}
           onNotify={notify}
         />

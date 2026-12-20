@@ -48,6 +48,7 @@ class TransformationCreate(BaseModel):
     style: str = Field(default="neutral", max_length=40)
     instructions: str = Field(default="", max_length=4000)
     exclusions: str = Field(default="", max_length=1000)
+    style_guide_id: str | None = Field(default=None, max_length=40)
     output_constraints: dict[str, Any] | None = None
 
 
@@ -92,7 +93,12 @@ def registry_family_labels() -> list[tuple[str, str]]:
 
 
 @router.get("/deliverables/meta")
-def deliverable_meta(enforcer: PolicyEnforcer = Depends(policy)) -> dict[str, object]:
+def deliverable_meta(
+    session: Session = Depends(db_session),
+    enforcer: PolicyEnforcer = Depends(policy),
+) -> dict[str, object]:
+    from ...services.style_guides import service as sg_service
+
     enforcer.enforce(Action.DELIVERABLE_READ)
     registry = _registry()
     return {
@@ -107,6 +113,7 @@ def deliverable_meta(enforcer: PolicyEnforcer = Depends(policy)) -> dict[str, ob
             "formats": sorted(RENDERERS.for_format_map().keys()),
         },
         "templates": [template.to_dict() for template in registry.templates()],
+        "style_guides": sg_service.list_style_guides(session),
         "renderers": RENDERERS.list(),
         "counts": registry.counts(),
     }
@@ -246,7 +253,10 @@ def create_transformation(
         },
         instructions=body.instructions,
         exclusions=body.exclusions,
-        output_constraints=body.output_constraints,
+        output_constraints={
+            **(body.output_constraints or {}),
+            **({"style_guide_id": body.style_guide_id} if body.style_guide_id else {}),
+        },
         conversation_id=None,
         idempotency_key=idempotency_key,
         enforcer=enforcer,

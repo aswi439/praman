@@ -1,0 +1,1 @@
+"""Organization style guide service."""

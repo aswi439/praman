@@ -1,4 +1,4 @@
-# DYNAMISM — run every automated check. Exits non-zero on the first failure.
+﻿# DYNAMISM — run every automated check. Exits non-zero on the first failure.
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -17,7 +17,7 @@ function Step($name, $block) {
 }
 
 Step "Python lint" { & .\.venv\Scripts\ruff.exe check apps services tests benchmarks scripts }
-Step "Python tests" { & .\.venv\Scripts\python.exe -m pytest -q }
+Step "Python tests" { & .\.venv\Scripts\python.exe -m pytest --cov=dynamism --cov-report=term-missing --cov-fail-under=60 -q }
 Step "Frontend typecheck" { Push-Location apps\web; npm run typecheck; $code = $LASTEXITCODE; Pop-Location; exit $code }
 Step "Frontend tests" { Push-Location apps\web; npm test; $code = $LASTEXITCODE; Pop-Location; exit $code }
 Step "Frontend build" { Push-Location apps\web; npm run build; $code = $LASTEXITCODE; Pop-Location; exit $code }

@@ -74,7 +74,7 @@ def _caption_observations(segments: list[Any], max_captions: int = 40) -> list[O
     return observations
 
 
-def _pdf_figures(path: Any, max_pages: int = 30, max_images: int = 40) -> tuple[list[Observation], list[str]]:
+def _pdf_figures(path: Any, max_pages: int = 50, max_images: int = 40) -> tuple[list[Observation], list[str]]:
     from pypdf import PdfReader
 
     observations: list[Observation] = []

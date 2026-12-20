@@ -1257,45 +1257,61 @@ def set_verification(
     status: str,
     reason: str,
     actor: str = "prf_local",
+    actor_role: str = "",
 ) -> Claim:
     """A human review decision. This is the only path to a reviewed claim."""
-    if status not in {"supported", "partially_supported", "contradicted", "insufficient_evidence", "rejected", "awaiting_review"}:
+    allowed = {
+        "supported",
+        "partially_supported",
+        "contradicted",
+        "insufficient_evidence",
+        "rejected",
+        "awaiting_review",
+        "false_flag",
+    }
+    if status not in allowed:
         raise CesRuleError("INVALID_STATUS", f"A reviewer cannot set status {status!r}.")
     if not reason.strip():
         raise CesRuleError("REASON_REQUIRED", "A review decision needs a reason.")
-    if not can_transition(claim.verification_status, status):
-        raise CesRuleError(
-            "INVALID_TRANSITION",
-            f"A claim cannot move from {claim.verification_status} to {status}.",
-        )
-    links = active_links(session, claim.id)
-    if status in {"supported", "partially_supported"} and not any(
-        link.role in SUPPORTING_ROLES for link in links
-    ):
-        raise DynamismError(
-            ErrorCode.CONFLICT,
-            409,
-            "Claim has no supporting evidence",
-            "A claim needs at least one primary or corroborating evidence link before a reviewer can support it.",
-        )
-    if claim.claim_kind in FACTUAL_KINDS and status in {"supported", "partially_supported"} and not links:
-        raise DynamismError(
-            ErrorCode.CONFLICT,
-            409,
-            "Claim has no evidence",
-            "A factual claim cannot be supported without evidence.",
-        )
+    if status != "false_flag":
+        if not can_transition(claim.verification_status, status):
+            raise CesRuleError(
+                "INVALID_TRANSITION",
+                f"A claim cannot move from {claim.verification_status} to {status}.",
+            )
+        links = active_links(session, claim.id)
+        if status in {"supported", "partially_supported"} and not any(
+            link.role in SUPPORTING_ROLES for link in links
+        ):
+            raise DynamismError(
+                ErrorCode.CONFLICT,
+                409,
+                "Claim has no supporting evidence",
+                "A claim needs at least one primary or corroborating evidence link before a reviewer can support it.",
+            )
+        if claim.claim_kind in FACTUAL_KINDS and status in {"supported", "partially_supported"} and not links:
+            raise DynamismError(
+                ErrorCode.CONFLICT,
+                409,
+                "Claim has no evidence",
+                "A factual claim cannot be supported without evidence.",
+            )
     before = {
         "verification_status": claim.verification_status,
         "human_review_status": claim.human_review_status,
         "version": claim.version,
     }
-    claim.verification_status = status
-    claim.verification_basis = "human_review"
-    claim.human_review_status = (
-        "confirmed" if status in {"supported", "partially_supported"} else "rejected" if status == "rejected" else "in_review"
-    )
-    claim.verified_at = _now() if status in {"supported", "partially_supported", "contradicted"} else None
+    if status == "false_flag":
+        # Preserve the original automated verification verdict for auditability.
+        claim.human_review_status = "false_flag"
+        claim.verification_basis = "human_review"
+    else:
+        claim.verification_status = status
+        claim.verification_basis = "human_review"
+        claim.human_review_status = (
+            "confirmed" if status in {"supported", "partially_supported"} else "rejected" if status == "rejected" else "in_review"
+        )
+        claim.verified_at = _now() if status in {"supported", "partially_supported", "contradicted"} else None
     claim.version += 1
     record_revision(
         session,
@@ -1318,14 +1334,27 @@ def set_verification(
         "ces.claim.verify",
         "claim",
         claim.id,
-        {"from": before["verification_status"], "to": status, "human_review_status": claim.human_review_status},
+        {
+            "from": before["verification_status"],
+            "to": status,
+            "human_review_status": claim.human_review_status,
+            "actor_role": actor_role,
+            "reason": reason[:500],
+        },
         actor,
     )
     emit(
         session,
         EventType.VERIFICATION_CHANGED,
         task_id=claim.task_id,
-        payload={"claim_id": claim.id, "verification_status": status, "basis": "human_review"},
+        payload={
+            "claim_id": claim.id,
+            "verification_status": claim.verification_status,
+            "human_review_status": claim.human_review_status,
+            "basis": "human_review",
+            "actor": actor,
+            "actor_role": actor_role,
+        },
     )
     session.flush()
     return claim

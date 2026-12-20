@@ -211,8 +211,8 @@ skills:
 tools: [evidence.list, claims.list]
 context_permissions:
   allowed_classifications: [PUBLIC, INTERNAL, CONFIDENTIAL]
-  max_evidence_items: 16
-  max_context_chars: 11000
+  max_evidence_items: 64
+  max_context_chars: 16000
   include_claims: true
   allow_full_source_text: false
 limits:

@@ -400,5 +400,14 @@ def inject_content_metadata(
     post_layout = str((output_constraints or {}).get("post_layout") or "").strip().lower()
     if post_layout:
         metadata["post_layout"] = post_layout
+    sg_id = str((output_constraints or {}).get("style_guide_id") or config.get("style_guide_id") or "").strip()
+    sg_name = str((output_constraints or {}).get("style_guide_name") or config.get("style_guide_name") or "").strip()
+    sg_cit = str((output_constraints or {}).get("citation_style") or config.get("citation_style") or "").strip()
+    if sg_id:
+        metadata["style_guide_id"] = sg_id
+    if sg_name:
+        metadata["style_guide_name"] = sg_name
+    if sg_cit:
+        metadata["citation_style"] = sg_cit
     payload["metadata"] = metadata
     return payload

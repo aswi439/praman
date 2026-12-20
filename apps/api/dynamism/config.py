@@ -77,7 +77,7 @@ class Settings(BaseSettings):
     max_understanding_sheets: int = 10
     ocr_max_pixels: int = 25_000_000
     max_ocr_blocks: int = 200
-    max_ocr_pdf_pages: int = 20
+    max_ocr_pdf_pages: int = 50
     max_video_sample_frames: int = 12
     max_video_analysis_seconds: int = 1_800
     max_audio_analysis_seconds: int = 7_200
@@ -139,6 +139,14 @@ class Settings(BaseSettings):
     # Empty means the single local principal. When set, every API request needs a
     # bearer token and receives only its role's actions and project scope. User
     # account management and organisation tenants stay Phase 12 work.
+    # Phase-2 RBAC session enforcement & HTTP rate limiting.
+    # require_auth defaults to False only so legacy single-principal test fixtures keep working;
+    # set DYNAMISM_REQUIRE_AUTH=true in .env / production scripts to reject anonymous requests with 401.
+    require_auth: bool = False
+    rate_limit_enabled: bool = True
+    rate_limit_requests: int = 120
+    rate_limit_auth_requests: int = 20
+    rate_limit_window_seconds: int = 60
     security_principals_json: str | None = None
 
     @field_validator("orchestrator_planner")

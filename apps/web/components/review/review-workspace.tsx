@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertTriangleIcon, FlagIcon, ShieldCheckIcon } from "lucide-react";
 
 import { ApiError, api } from "@/lib/api";
 import { formatBytes, formatDateTime } from "@/lib/format";
 import type {
+  ClaimFlagOverride,
   CompareResult,
   ExportJob,
   ReviewContentSection,
@@ -65,6 +67,10 @@ export function ReviewWorkspace({ versionId }: { versionId: string }) {
   const [exportJob, setExportJob] = useState<ExportJob | null>(null);
   const [exportHistory, setExportHistory] = useState<ExportJob[]>([]);
   const [downloading, setDownloading] = useState<string | null>(null);
+  const [flagDraftKey, setFlagDraftKey] = useState<string | null>(null);
+  const [flagDraftStatus, setFlagDraftStatus] = useState<string>("unsupported");
+  const [flagDraftNote, setFlagDraftNote] = useState<string>("");
+  const [flagDraftResolution, setFlagDraftResolution] = useState<"false_flag" | "confirmed_issue">("false_flag");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -288,6 +294,39 @@ export function ReviewWorkspace({ versionId }: { versionId: string }) {
       );
     });
 
+  const submitClaimFlag = () =>
+    run(async () => {
+      if (!flagDraftKey) return;
+      const trimmed = flagDraftNote.trim();
+      if (trimmed.length < 3) {
+        setActionError("Provide a reviewer rationale (at least 3 characters).");
+        return;
+      }
+      const res = await api.markClaimFalseFlag(version.id, {
+        claim_key: flagDraftKey,
+        original_status: flagDraftStatus,
+        resolution: flagDraftResolution,
+        note: trimmed,
+      });
+      setWorkspace((current) =>
+        current
+          ? {
+              ...current,
+              claim_flag_overrides: res.claim_flag_overrides,
+              verification: res.verification,
+            }
+          : current,
+      );
+      setFlagDraftKey(null);
+      setFlagDraftNote("");
+      notify(
+        flagDraftResolution === "false_flag"
+          ? "Claim marked as false flag; original automated verdict preserved."
+          : "Claim marked as confirmed issue.",
+        "success",
+      );
+    });
+
   const download = (path: string, key: string) =>
     run(async () => {
       setDownloading(key);
@@ -329,7 +368,7 @@ export function ReviewWorkspace({ versionId }: { versionId: string }) {
       <PageHeader
         eyebrow={`REVIEW · ${workspace.project?.name ?? ""}`}
         title={version.title}
-        description={`${version.deliverable_id} · version ${version.version_number} of ${workspace.versions.length} · task ${workspace.task?.title ?? version.task_id}`}
+        description={`${version.deliverable_id} · version ${version.version_number} of ${workspace.versions.length} · task ${workspace.task?.title ?? version.task_id}${typeof version.metadata?.style_guide_name === "string" && version.metadata.style_guide_name ? ` · Style: ${version.metadata.style_guide_name}` : ""}`}
         actions={
           <>
             <ReviewStatusChip status={version.status} />
@@ -510,29 +549,152 @@ export function ReviewWorkspace({ versionId }: { versionId: string }) {
                 )}
                 <section>
                   <h3 className="text-sm font-semibold text-primary">Verification results</h3>
-                  {workspace.verification && Object.keys(workspace.verification).length > 0 ? (
-                    <div className="mt-2 space-y-2 text-xs">
-                      <p className="text-secondary">
-                        Status: <strong>{String(workspace.verification.status ?? "unknown")}</strong>
-                        {workspace.verification.counts ? ` · ${JSON.stringify(workspace.verification.counts)}` : ""}
-                      </p>
-                      {Array.isArray(workspace.verification.claims) ? (
-                        <ul className="space-y-1">
-                          {(workspace.verification.claims as Record<string, unknown>[]).map((claim, index) => (
-                            <li key={index} className="rounded-control border border-subtle px-2 py-1.5">
-                              <span className="font-medium text-primary">{String(claim.status ?? "")}</span>{" "}
-                              <span className="text-secondary">
-                                {String(claim.section_id ?? "")} #{String(claim.block_index ?? "")}: {String(claim.reason ?? "")}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      ) : null}
-                      {Array.isArray(workspace.verification.notes) && (workspace.verification.notes as string[]).length > 0 ? (
-                        <p className="text-tertiary">{(workspace.verification.notes as string[]).join(" ")}</p>
-                      ) : null}
-                    </div>
-                  ) : (
+                  {workspace.verification && Object.keys(workspace.verification).length > 0 ? (() => {
+                    const overridesMap = new Map<string, ClaimFlagOverride>(
+                      (workspace.claim_flag_overrides ?? []).map((ov) => [ov.claim_key, ov]),
+                    );
+                    const canReviewClaims = Boolean(permissions.review_claims);
+                    const rawUnresolved = workspace.verification.raw_unresolved_count;
+                    const adjUnresolved = workspace.verification.unresolved_count;
+                    return (
+                      <div className="mt-2 space-y-2 text-xs">
+                        <p className="text-secondary">
+                          Status: <strong>{String(workspace.verification.status ?? "unknown")}</strong>
+                          {workspace.verification.counts ? ` · ${JSON.stringify(workspace.verification.counts)}` : ""}
+                          {typeof rawUnresolved === "number" && typeof adjUnresolved === "number" ? (
+                            <span className="ml-2 text-tertiary">
+                              (Raw automated unresolved: {rawUnresolved} · After false-flag review: {adjUnresolved})
+                            </span>
+                          ) : null}
+                        </p>
+                        {Array.isArray(workspace.verification.claims) ? (
+                          <ul className="space-y-1.5">
+                            {(workspace.verification.claims as Record<string, unknown>[]).map((claim, index) => {
+                              const statusStr = String(claim.status ?? "");
+                              const statusLower = statusStr.toLowerCase();
+                              const isFlagged = statusLower === "unsupported" || statusLower === "contradicted";
+                              const claimKey = `ver:${String(claim.section_id ?? "")}:${String(claim.block_index ?? index)}`;
+                              const override = overridesMap.get(claimKey);
+                              const isFalseFlag = override?.resolution === "false_flag";
+                              const editingThis = flagDraftKey === claimKey;
+                              return (
+                                <li
+                                  key={claimKey}
+                                  className={`rounded-control border px-2.5 py-2 ${
+                                    isFlagged && !isFalseFlag
+                                      ? "border-amber-400 bg-amber-50/70"
+                                      : isFalseFlag
+                                        ? "border-emerald-300 bg-emerald-50/60"
+                                        : "border-subtle"
+                                  }`}
+                                >
+                                  <div className="flex flex-wrap items-start justify-between gap-2">
+                                    <div className="min-w-0 flex-1 space-y-1">
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        {isFlagged && !isFalseFlag ? (
+                                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-500 bg-amber-100 px-2 py-0.5 text-[11px] font-semibold uppercase text-amber-900">
+                                            <AlertTriangleIcon size={12} aria-hidden="true" />
+                                            {statusStr}
+                                          </span>
+                                        ) : (
+                                          <span className="chip border border-subtle font-medium text-primary">{statusStr}</span>
+                                        )}
+                                        {isFalseFlag && override ? (
+                                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400 bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-900">
+                                            <ShieldCheckIcon size={12} aria-hidden="true" />
+                                            False flag — marked by {override.reviewer_name} ({override.reviewer_role})
+                                          </span>
+                                        ) : null}
+                                        {override && override.resolution === "confirmed_issue" ? (
+                                          <span className="inline-flex items-center gap-1 rounded-full border border-red-300 bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-800">
+                                            <FlagIcon size={11} aria-hidden="true" />
+                                            Confirmed issue — {override.reviewer_name} ({override.reviewer_role})
+                                          </span>
+                                        ) : null}
+                                        <span className="text-secondary">
+                                          {String(claim.section_id ?? "")} #{String(claim.block_index ?? "")}: {String(claim.reason ?? "")}
+                                        </span>
+                                      </div>
+                                      {override?.note ? (
+                                        <p className="text-[11px] text-tertiary">Reviewer note: {override.note} (Original automated status: {override.original_status})</p>
+                                      ) : null}
+                                    </div>
+                                    {canReviewClaims && isFlagged ? (
+                                      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                                        {!isFalseFlag ? (
+                                          <button
+                                            type="button"
+                                            className="btn-secondary !px-2 !py-1 text-[11px]"
+                                            onClick={() => {
+                                              setFlagDraftKey(claimKey);
+                                              setFlagDraftStatus(statusStr);
+                                              setFlagDraftResolution("false_flag");
+                                              setFlagDraftNote("");
+                                            }}
+                                            disabled={busy}
+                                          >
+                                            Mark false flag
+                                          </button>
+                                        ) : (
+                                          <button
+                                            type="button"
+                                            className="btn-ghost !px-2 !py-1 text-[11px]"
+                                            onClick={() => {
+                                              setFlagDraftKey(claimKey);
+                                              setFlagDraftStatus(statusStr);
+                                              setFlagDraftResolution("confirmed_issue");
+                                              setFlagDraftNote("");
+                                            }}
+                                            disabled={busy}
+                                          >
+                                            Undo / Confirm issue
+                                          </button>
+                                        )}
+                                      </div>
+                                    ) : null}
+                                  </div>
+                                  {editingThis ? (
+                                    <div className="mt-2 flex flex-col gap-2 border-t border-subtle pt-2 sm:flex-row sm:items-center">
+                                      <input
+                                        type="text"
+                                        className="field min-w-0 flex-1 !py-1 text-xs"
+                                        placeholder={
+                                          flagDraftResolution === "false_flag"
+                                            ? "Explain why this automated flag is a false positive…"
+                                            : "Explain why this issue should remain flagged…"
+                                        }
+                                        aria-label="Reviewer rationale note"
+                                        value={flagDraftNote}
+                                        onChange={(e) => setFlagDraftNote(e.target.value)}
+                                      />
+                                      <div className="flex items-center gap-1.5">
+                                        <button type="button" className="btn-primary !px-2.5 !py-1 text-[11px]" onClick={() => void submitClaimFlag()} disabled={busy}>
+                                          Confirm
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className="btn-ghost !px-2 !py-1 text-[11px]"
+                                          onClick={() => {
+                                            setFlagDraftKey(null);
+                                            setFlagDraftNote("");
+                                          }}
+                                        >
+                                          Cancel
+                                        </button>
+                                      </div>
+                                    </div>
+                                  ) : null}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        ) : null}
+                        {Array.isArray(workspace.verification.notes) && (workspace.verification.notes as string[]).length > 0 ? (
+                          <p className="text-tertiary">{(workspace.verification.notes as string[]).join(" ")}</p>
+                        ) : null}
+                      </div>
+                    );
+                  })() : (
                     <p className="mt-1 text-xs text-tertiary">No verification result is stored for this version.</p>
                   )}
                 </section>
@@ -540,16 +702,83 @@ export function ReviewWorkspace({ versionId }: { versionId: string }) {
                   <h3 className="text-sm font-semibold text-primary">CES claims</h3>
                   {evidence.claims.length === 0 ? (
                     <p className="mt-1 text-xs text-tertiary">No claims exist for this task.</p>
-                  ) : (
-                    <ul className="mt-2 space-y-1 text-xs">
-                      {evidence.claims.slice(0, 50).map((claim) => (
-                        <li key={claim.id} className="flex flex-wrap items-start justify-between gap-2 rounded-control border border-subtle px-2 py-1.5">
-                          <span className="min-w-0 flex-1 text-secondary">{claim.text}</span>
-                          <span className="chip border border-subtle text-tertiary">{claim.verification_status}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+                  ) : (() => {
+                    const overridesMap = new Map<string, ClaimFlagOverride>(
+                      (workspace.claim_flag_overrides ?? []).map((ov) => [ov.claim_key, ov]),
+                    );
+                    const canReviewClaims = Boolean(permissions.review_claims);
+                    return (
+                      <ul className="mt-2 space-y-1.5 text-xs">
+                        {evidence.claims.slice(0, 50).map((claim) => {
+                          const stLower = (claim.verification_status || "").toLowerCase();
+                          const isFlagged = stLower === "unsupported" || stLower === "contradicted";
+                          const override = overridesMap.get(claim.id);
+                          const isFalseFlag = override?.resolution === "false_flag";
+                          const editingThis = flagDraftKey === claim.id;
+                          return (
+                            <li
+                              key={claim.id}
+                              className={`rounded-control border px-2.5 py-2 ${
+                                isFlagged && !isFalseFlag
+                                  ? "border-amber-400 bg-amber-50/70"
+                                  : isFalseFlag
+                                    ? "border-emerald-300 bg-emerald-50/60"
+                                    : "border-subtle"
+                              }`}
+                            >
+                              <div className="flex flex-wrap items-start justify-between gap-2">
+                                <span className="min-w-0 flex-1 text-secondary">{claim.text}</span>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className={`chip inline-flex items-center gap-1 border ${isFlagged && !isFalseFlag ? "border-amber-500 bg-amber-100 text-amber-900" : "border-subtle text-tertiary"}`}>
+                                    {isFlagged && !isFalseFlag ? <AlertTriangleIcon size={11} aria-hidden="true" /> : null}
+                                    {claim.verification_status}
+                                  </span>
+                                  {isFalseFlag && override ? (
+                                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400 bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-900">
+                                      False flag — marked by {override.reviewer_name} ({override.reviewer_role})
+                                    </span>
+                                  ) : null}
+                                  {canReviewClaims && isFlagged ? (
+                                    <button
+                                      type="button"
+                                      className="btn-secondary !px-2 !py-0.5 text-[11px]"
+                                      onClick={() => {
+                                        setFlagDraftKey(claim.id);
+                                        setFlagDraftStatus(claim.verification_status);
+                                        setFlagDraftResolution(isFalseFlag ? "confirmed_issue" : "false_flag");
+                                        setFlagDraftNote("");
+                                      }}
+                                      disabled={busy}
+                                    >
+                                      {isFalseFlag ? "Undo / Confirm issue" : "Mark false flag"}
+                                    </button>
+                                  ) : null}
+                                </div>
+                              </div>
+                              {editingThis ? (
+                                <div className="mt-2 flex flex-col gap-2 border-t border-subtle pt-2 sm:flex-row sm:items-center">
+                                  <input
+                                    type="text"
+                                    className="field min-w-0 flex-1 !py-1 text-xs"
+                                    placeholder="Explain reviewer rationale…"
+                                    aria-label="CES claim rationale note"
+                                    value={flagDraftNote}
+                                    onChange={(e) => setFlagDraftNote(e.target.value)}
+                                  />
+                                  <button type="button" className="btn-primary !px-2.5 !py-1 text-[11px]" onClick={() => void submitClaimFlag()} disabled={busy}>
+                                    Confirm
+                                  </button>
+                                  <button type="button" className="btn-ghost !px-2 !py-1 text-[11px]" onClick={() => setFlagDraftKey(null)}>
+                                    Cancel
+                                  </button>
+                                </div>
+                              ) : null}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    );
+                  })()}
                 </section>
                 <section>
                   <h3 className="text-sm font-semibold text-primary">Contradictions</h3>

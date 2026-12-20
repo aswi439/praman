@@ -67,6 +67,7 @@ class VerifyIn(BaseModel):
         "insufficient_evidence",
         "rejected",
         "awaiting_review",
+        "false_flag",
     ]
     reason: str = Field(min_length=3, max_length=2000)
 
@@ -270,7 +271,14 @@ def verify(
 ) -> dict[str, object]:
     claim = ces.get_claim(session, claim_id)
     enforcer.enforce(Action.CLAIM_REVIEW, project_id=claim.project_id)
-    updated = ces.set_verification(session, claim, status=body.status, reason=body.reason)
+    updated = ces.set_verification(
+        session,
+        claim,
+        status=body.status,
+        reason=body.reason,
+        actor=enforcer.principal.id,
+        actor_role=enforcer.principal.role,
+    )
     return {"claim": claim_to_dict(updated), "history": [
         revision_to_dict(row) for row in ces.history_for(session, "claim", claim.id)
     ]}

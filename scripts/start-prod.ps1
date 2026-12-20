@@ -1,4 +1,4 @@
-# DYNAMISM — reproducible local production start (Windows 11, loopback only).
+﻿# DYNAMISM — reproducible local production start (Windows 11, loopback only).
 # Starts gateway (8100), API (8000), worker and web (3000) in the background.
 # Logs and PID files are written under the data directory and .run/.
 param(
@@ -56,6 +56,7 @@ if (-not $SkipBuild -and ($Build -or -not (Test-Path $webBuild))) {
 
 $env:PYTHONPATH = "$(Join-Path $root 'apps\api');$root"
 $env:DYNAMISM_REPO_ROOT = $root
+if (-not $env:DYNAMISM_REQUIRE_AUTH) { $env:DYNAMISM_REQUIRE_AUTH = "true" }
 
 function Start-DynamismProcess {
     param([string]$Name, [string]$FilePath, [string[]]$Arguments, [string]$WorkingDirectory)

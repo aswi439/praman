@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { HelpActions } from "@/components/help-actions";
+
 const WORKFLOW = [
   {
     step: "1",
@@ -66,6 +68,7 @@ export default function HelpPage() {
           Follow the DYNAMISM workflow from source submission to secure export, with answers to common review
           questions.
         </p>
+        <HelpActions />
       </header>
 
       <section className="card p-4">

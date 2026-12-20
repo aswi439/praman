@@ -29,6 +29,7 @@ def settings(data_dir: Path):
         log_level="WARNING",
         gateway_url="http://127.0.0.1:9",
         gateway_timeout_seconds=0.2,
+        rate_limit_requests=1000,
     )
 
 

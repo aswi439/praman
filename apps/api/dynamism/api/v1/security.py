@@ -437,7 +437,19 @@ def security_events(
     enforcer: PolicyEnforcer = Depends(policy),
 ) -> dict[str, object]:
     enforcer.enforce(Action.AUDIT_READ)
-    statement = select(EventRecord).where(EventRecord.type.like("security.%"))
+    from sqlalchemy import or_
+
+    statement = select(EventRecord).where(
+        or_(
+            EventRecord.type.like("security.%"),
+            EventRecord.type.like("auth.%"),
+            EventRecord.type.like("review.claim_false_flag"),
+            EventRecord.type.like("approval.%"),
+            EventRecord.type.like("export.%"),
+            EventRecord.type.like("style_guide.%"),
+            EventRecord.type.like("supervisor.%"),
+        )
+    )
     scope = enforcer.principal.project_scope
     if scope is not None:
         from ...db.models import Task
@@ -447,16 +459,26 @@ def security_events(
     rows = list(
         session.execute(statement.order_by(EventRecord.seq.desc()).limit(limit)).scalars()
     )
-    return {
-        "items": [
+    items: list[dict[str, object]] = []
+    for row in rows:
+        payload = _loads(row.payload_json, {})
+        if not isinstance(payload, dict):
+            payload = {}
+        ts = row.created_at.isoformat() if row.created_at else payload.get("timestamp")
+        items.append(
             {
                 "event_id": row.event_id,
                 "type": row.type,
-                "payload": _loads(row.payload_json, {}),
+                "action": payload.get("action") or row.type,
+                "user": payload.get("user_id") or payload.get("actor_name") or payload.get("actor_id") or payload.get("actor") or "system",
+                "role": payload.get("role") or payload.get("actor_role") or "",
+                "timestamp": ts,
+                "payload": payload,
                 "created_at": row.created_at.isoformat() if row.created_at else None,
             }
-            for row in rows
-        ],
-        "count": len(rows),
-        "note": "Security events contain identifiers, outcomes and counts, never source text or secrets.",
+        )
+    return {
+        "items": items,
+        "count": len(items),
+        "note": "Security and audit events contain identifiers, roles, actions and timestamps, never source text or secrets.",
     }

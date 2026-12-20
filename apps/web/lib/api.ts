@@ -33,7 +33,7 @@ import type {
   ReviewQueueResponse,
   ReviewWorkspaceResponse,
 } from "./review-types";
-import type { ConversionRecord } from "./types";
+import type { ConversionRecord, OrgStyleGuide } from "./types";
 import type {
   AuthUser,
   Capabilities,
@@ -607,6 +607,7 @@ export const api = {
     style?: string;
     instructions?: string;
     exclusions?: string;
+    style_guide_id?: string;
     output_constraints?: Record<string, unknown>;
   }) =>
     request<TransformationRequest>("/transformations", {
@@ -733,6 +734,23 @@ export const api = {
       `/reviews/${encodeURIComponent(versionId)}/revalidate`,
       { method: "POST" },
     ),
+  markClaimFalseFlag: (
+    versionId: string,
+    body: {
+      claim_key: string;
+      original_status: string;
+      resolution: "false_flag" | "confirmed_issue";
+      note: string;
+    },
+  ) =>
+    request<{
+      override: import("./review-types").ClaimFlagOverride;
+      claim_flag_overrides: import("./review-types").ClaimFlagOverride[];
+      verification: Record<string, unknown>;
+    }>(`/reviews/${encodeURIComponent(versionId)}/claims/false-flag`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   compareVersions: (left: string, right: string) =>
     request<CompareResult>(`/reviews/compare?left=${encodeURIComponent(left)}&right=${encodeURIComponent(right)}`),
   reviewExportFormats: (versionId: string) =>
@@ -858,7 +876,7 @@ export const api = {
     request<Record<string, unknown>>(`/security/events?limit=${params.limit ?? 50}`),
 
   authMe: () => request<{ authenticated: boolean; user: AuthUser | null }>("/auth/me", { timeoutMs: 4000 }),
-  authLogin: async (body: { user_id: string; password: string; expected_role?: "admin" | "supervisor" }) => {
+  authLogin: async (body: { user_id: string; password: string; expected_role?: "admin" | "author" | "reviewer" | "supervisor" }) => {
     const res = await request<{ authenticated: boolean; token: string; user: AuthUser }>("/auth/login", {
       method: "POST",
       body: JSON.stringify(body),
@@ -866,6 +884,40 @@ export const api = {
     if (res.token) setSessionToken(res.token);
     return res;
   },
+  listStyleGuides: () => request<{ items: OrgStyleGuide[]; count: number }>("/style-guides"),
+  createStyleGuide: (body: {
+    name: string;
+    description?: string;
+    tone?: string;
+    detail_level?: string;
+    style?: string;
+    summary_layout?: string;
+    citation_style?: string;
+    instructions?: string;
+    is_default?: boolean;
+  }) =>
+    request<{ style_guide: OrgStyleGuide }>("/style-guides", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  updateStyleGuide: (
+    styleGuideId: string,
+    body: {
+      name?: string;
+      description?: string;
+      tone?: string;
+      detail_level?: string;
+      style?: string;
+      summary_layout?: string;
+      citation_style?: string;
+      instructions?: string;
+      is_default?: boolean;
+    },
+  ) =>
+    request<{ style_guide: OrgStyleGuide }>(`/style-guides/${encodeURIComponent(styleGuideId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
   authLogout: async () => {
     try {
       await request<{ authenticated: boolean; user: null }>("/auth/logout", { method: "POST", timeoutMs: 2500 });

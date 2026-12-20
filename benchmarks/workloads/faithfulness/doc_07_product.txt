@@ -1,0 +1,6 @@
+AquaNode Water Quality Sensor v2 — Product Specification
+Form Factor: IP68 sealed enclosure weighing 420 grams with a 5-year replaceable battery module.
+Measurement Accuracy: Turbidity precision is 0.2 NTU and pH accuracy is 0.05 units across 0 to 50 degrees Celsius.
+Local Telemetry: Stores up to 90 days of 5-minute interval readings in 16 MB onboard flash memory.
+Connectivity: LoRaWAN Class A uplink transmits summaries every 15 minutes at 14 dBm transmit power.
+Target Unit Manufacturing Cost: 64 USD per unit at an initial production run of 2500 sensors.

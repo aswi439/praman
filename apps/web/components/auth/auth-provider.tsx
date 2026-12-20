@@ -25,6 +25,14 @@ const ADMIN_ONLY_PREFIXES = [
   "/settings",
 ];
 
+const REVIEWER_BLOCKED_PREFIXES = [
+  "/supervisor",
+  "/settings",
+  "/security/policies",
+  "/audit",
+  "/analytics",
+];
+
 function isAdminOnlyPath(pathname: string): boolean {
   if (pathname === "/supervisor-portal" || pathname.startsWith("/supervisor-portal/")) {
     return false;
@@ -32,6 +40,19 @@ function isAdminOnlyPath(pathname: string): boolean {
   return ADMIN_ONLY_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
+}
+
+function isReviewerBlockedPath(pathname: string): boolean {
+  if (pathname === "/supervisor-portal" || pathname.startsWith("/supervisor-portal/")) {
+    return true;
+  }
+  return REVIEWER_BLOCKED_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+}
+
+function isAuthorRole(role?: string | null): boolean {
+  return role === "supervisor" || role === "author";
 }
 
 interface AuthContextValue {
@@ -87,7 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       router.replace("/login");
       return;
     }
-    if (user.role === "supervisor") {
+    if (isAuthorRole(user.role)) {
       if (isAdminOnlyPath(pathname) || pathname === "/" || pathname === "/dashboard") {
         router.replace("/supervisor-portal");
         return;
@@ -103,6 +124,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return;
         }
       }
+    } else if (user.role === "reviewer") {
+      if (pathname === "/" || pathname === "/dashboard" || isReviewerBlockedPath(pathname)) {
+        router.replace("/review");
+        return;
+      }
     } else if (user.role === "admin") {
       if (pathname === "/") {
         router.replace("/dashboard");
@@ -115,13 +141,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [user, loading, refresh, logout],
   );
 
-  // Prevent flicker/leak of protected admin routes while redirecting unauthenticated or supervisor visitors
+  // Prevent flicker/leak of protected admin routes while redirecting unauthenticated, author/supervisor, or reviewer visitors
   const isProtected = pathname !== "/login" && pathname !== "/about" && pathname !== "/help";
   const blockedForSupervisor =
-    user?.role === "supervisor" &&
+    isAuthorRole(user?.role) &&
     (isAdminOnlyPath(pathname) || pathname === "/dashboard" || pathname === "/transformations/new");
+  const blockedForReviewer =
+    user?.role === "reviewer" && (pathname === "/dashboard" || isReviewerBlockedPath(pathname));
 
-  if (isProtected && !loading && (!user || blockedForSupervisor)) {
+  if (isProtected && !loading && (!user || blockedForSupervisor || blockedForReviewer)) {
     return (
       <AuthContext.Provider value={value}>
         <div className="flex min-h-screen items-center justify-center bg-[var(--bg-canvas)] px-4">

@@ -116,10 +116,10 @@ ROLE_CLEARANCE: dict[str, str] = {
 # Default-deny role sets. A role gets exactly the actions listed, nothing implicit.
 ROLE_ACTIONS: dict[str, frozenset[Action]] = {
     Role.ADMINISTRATOR.value: frozenset(LOCAL_ALLOWED),
-    # A supervisor can create projects, tasks and generate deliverables, but cannot
-    # approve releases/security exceptions or manage control-center settings/supervisors.
+    # A supervisor / author can create projects, tasks and generate deliverables, but cannot
+    # approve releases, mark false flags, read admin audit logs, or manage settings/supervisors.
     Role.SUPERVISOR.value: frozenset(
-        READ_ACTIONS
+        (READ_ACTIONS - {Action.AUDIT_READ})
         | {
             Action.PROJECT_WRITE,
             Action.TASK_WRITE,

@@ -15,8 +15,16 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ...db.auth_models import AuthSession, SupervisorReviewRequest, UserAccount
-from ...db.deliverable_models import Artifact, TransformationOutput, TransformationRequest
-from ...db.models import ApprovalRecord, Deliverable, DeliverableVersion, IngestionSource, Project, ReviewSession, Task
+from ...db.deliverable_models import Artifact, TransformationRequest
+from ...db.models import (
+    ApprovalRecord,
+    Deliverable,
+    DeliverableVersion,
+    IngestionSource,
+    Project,
+    ReviewSession,
+    Task,
+)
 from ...errors import DynamismError, ErrorCode
 from ...ids import new_id
 from ..events.service import emit
@@ -28,6 +36,15 @@ DEFAULT_ADMIN_ID = "usr_admin_local"
 DEFAULT_ADMIN_NAME = "Workspace Admin"
 DEFAULT_ADMIN_EMP_ID = "ADM-001"
 DEFAULT_ADMIN_USER_ID = "admin"
+DEFAULT_AUTHOR_ID = "usr_author_local"
+DEFAULT_AUTHOR_NAME = "Demo Author"
+DEFAULT_AUTHOR_EMP_ID = "AUT-001"
+DEFAULT_AUTHOR_USER_ID = "author"
+DEFAULT_REVIEWER_ID = "usr_reviewer_local"
+DEFAULT_REVIEWER_NAME = "Demo Reviewer"
+DEFAULT_REVIEWER_EMP_ID = "REV-001"
+DEFAULT_REVIEWER_USER_ID = "reviewer"
+SUPPORTED_LOGIN_ROLES = {"admin", "author", "reviewer", "supervisor"}
 SESSION_COOKIE_NAME = "dynamism_session"
 SESSION_TTL_DAYS = 7
 PBKDF2_ITERATIONS = 120_000
@@ -143,6 +160,63 @@ def ensure_default_admin(session: Session) -> UserAccount:
     return admin
 
 
+def ensure_default_accounts(session: Session) -> dict[str, UserAccount]:
+    """Ensure local demo admin, author, and reviewer accounts exist (PBKDF2 hashed)."""
+    admin = ensure_default_admin(session)
+    now = _now()
+
+    def _ensure_role(
+        *,
+        acct_id: str,
+        role: str,
+        name: str,
+        emp_id: str,
+        user_id: str,
+        env_var: str,
+        fallback_pw: str,
+    ) -> UserAccount:
+        existing = session.execute(
+            select(UserAccount).where(UserAccount.user_id == user_id).limit(1)
+        ).scalar_one_or_none()
+        if existing is not None:
+            return existing
+        row = UserAccount(
+            id=acct_id,
+            role=role,
+            name=name,
+            emp_id=emp_id,
+            user_id=user_id,
+            password_hash=hash_password(os.environ.get(env_var) or fallback_pw),
+            status="active",
+            created_by="system",
+            created_at=now,
+            updated_at=now,
+        )
+        session.add(row)
+        session.flush()
+        return row
+
+    author = _ensure_role(
+        acct_id=DEFAULT_AUTHOR_ID,
+        role="author",
+        name=DEFAULT_AUTHOR_NAME,
+        emp_id=DEFAULT_AUTHOR_EMP_ID,
+        user_id=DEFAULT_AUTHOR_USER_ID,
+        env_var="DYNAMISM_AUTHOR_DEFAULT_PASSWORD",
+        fallback_pw="author123",
+    )
+    reviewer = _ensure_role(
+        acct_id=DEFAULT_REVIEWER_ID,
+        role="reviewer",
+        name=DEFAULT_REVIEWER_NAME,
+        emp_id=DEFAULT_REVIEWER_EMP_ID,
+        user_id=DEFAULT_REVIEWER_USER_ID,
+        env_var="DYNAMISM_REVIEWER_DEFAULT_PASSWORD",
+        fallback_pw="reviewer123",
+    )
+    return {"admin": admin, "author": author, "reviewer": reviewer}
+
+
 def login_account(
     session: Session,
     *,
@@ -150,7 +224,7 @@ def login_account(
     password: str,
     expected_role: str | None = None,
 ) -> tuple[UserAccount, str]:
-    ensure_default_admin(session)
+    ensure_default_accounts(session)
     normalized_user = (user_id or "").strip().lower()
     if not normalized_user or not password:
         raise DynamismError(
@@ -163,6 +237,16 @@ def login_account(
         select(UserAccount).where(UserAccount.user_id == normalized_user)
     ).scalar_one_or_none()
     if account is None or not verify_password(password, account.password_hash):
+        emit(
+            session,
+            "auth.login_failed",
+            payload={
+                "user_id": normalized_user[:80],
+                "role": "unknown",
+                "action": "auth.login_failed",
+                "timestamp": _iso(_now()),
+            },
+        )
         raise DynamismError(
             ErrorCode.UNAUTHORIZED,
             401,
@@ -174,16 +258,23 @@ def login_account(
             ErrorCode.FORBIDDEN,
             403,
             "Account disabled",
-            "This supervisor account is currently disabled by an administrator.",
+            "This account is currently disabled by an administrator.",
         )
-    if expected_role and expected_role in {"admin", "supervisor"} and account.role != expected_role:
-        target_label = "Supervisor" if account.role == "supervisor" else "Admin"
-        raise DynamismError(
-            ErrorCode.FORBIDDEN,
-            403,
-            "Wrong portal card",
-            f"This account belongs to the {target_label} portal. Use the {target_label} login card.",
+    if expected_role:
+        exp = expected_role.strip().lower()
+        compatible = (
+            account.role == exp
+            or (exp == "author" and account.role == "supervisor")
+            or (exp == "supervisor" and account.role == "author")
         )
+        if exp in SUPPORTED_LOGIN_ROLES and not compatible:
+            target_label = account.role.capitalize()
+            raise DynamismError(
+                ErrorCode.FORBIDDEN,
+                403,
+                "Wrong portal card",
+                f"This account belongs to the {target_label} portal. Use the {target_label} login card.",
+            )
 
     raw_token = secrets.token_urlsafe(32)
     now = _now()
@@ -197,14 +288,23 @@ def login_account(
     account.last_login_at = now
     session.add(auth_session)
     session.flush()
+    payload = {
+        "user_id": account.user_id,
+        "actor_id": account.id,
+        "emp_id": account.emp_id,
+        "role": account.role,
+        "action": f"auth.login.{account.role}",
+        "timestamp": _iso(now),
+    }
     audit.record(
         session,
         action=f"auth.login.{account.role}",
         resource_type="user_account",
         resource_id=account.id,
-        payload={"user_id": account.user_id, "emp_id": account.emp_id, "role": account.role},
+        payload=payload,
         actor=account.id,
     )
+    emit(session, "auth.login", payload=payload)
     return account, raw_token
 
 
@@ -234,8 +334,25 @@ def logout_session(session: Session, raw_token: str | None) -> None:
         select(AuthSession).where(AuthSession.token_hash == digest)
     ).scalar_one_or_none()
     if auth_session is not None and auth_session.revoked_at is None:
-        auth_session.revoked_at = _now()
+        now = _now()
+        auth_session.revoked_at = now
+        account = session.get(UserAccount, auth_session.user_account_id)
         session.flush()
+        payload = {
+            "user_id": account.user_id if account else auth_session.user_account_id,
+            "role": account.role if account else "unknown",
+            "action": "auth.logout",
+            "timestamp": _iso(now),
+        }
+        audit.record(
+            session,
+            action="auth.logout",
+            resource_type="user_account",
+            resource_id=auth_session.user_account_id,
+            payload=payload,
+            actor=auth_session.user_account_id,
+        )
+        emit(session, "auth.logout", payload=payload)
 
 
 def require_admin(enforcer: PolicyEnforcer) -> None:
@@ -342,8 +459,26 @@ def create_supervisor(
         action="supervisor.created",
         resource_type="user_account",
         resource_id=supervisor.id,
-        payload={"emp_id": supervisor.emp_id, "user_id": supervisor.user_id},
+        payload={
+            "emp_id": supervisor.emp_id,
+            "user_id": supervisor.user_id,
+            "role": supervisor.role,
+            "action": "supervisor.created",
+            "timestamp": _iso(now),
+        },
         actor=enforcer.principal.id,
+    )
+    emit(
+        session,
+        "supervisor.created",
+        payload={
+            "emp_id": supervisor.emp_id,
+            "user_id": enforcer.principal.id,
+            "target_user_id": supervisor.user_id,
+            "role": enforcer.principal.role,
+            "action": "supervisor.created",
+            "timestamp": _iso(now),
+        },
     )
     return supervisor
 
@@ -395,8 +530,27 @@ def update_supervisor(
         action="supervisor.updated",
         resource_type="user_account",
         resource_id=supervisor.id,
-        payload={"status": supervisor.status, "emp_id": supervisor.emp_id},
+        payload={
+            "status": supervisor.status,
+            "emp_id": supervisor.emp_id,
+            "role": supervisor.role,
+            "action": "supervisor.updated",
+            "timestamp": _iso(supervisor.updated_at),
+        },
         actor=enforcer.principal.id,
+    )
+    emit(
+        session,
+        "supervisor.updated",
+        payload={
+            "emp_id": supervisor.emp_id,
+            "user_id": enforcer.principal.id,
+            "target_user_id": supervisor.user_id,
+            "role": enforcer.principal.role,
+            "status": supervisor.status,
+            "action": "supervisor.updated",
+            "timestamp": _iso(supervisor.updated_at),
+        },
     )
     return supervisor
 

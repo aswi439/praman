@@ -20,7 +20,7 @@ class LoginRequest(BaseModel):
 
 @router.get("/auth/me")
 def current_user(request: Request, session: Session = Depends(db_session)) -> dict[str, object]:
-    auth_service.ensure_default_admin(session)
+    auth_service.ensure_default_accounts(session)
     token = extract_session_token(request)
     if not token:
         return {"authenticated": False, "user": None}

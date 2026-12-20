@@ -1,0 +1,6 @@
+Server Room Cooling Incident Report — INC-2026-014
+Detection Time: 03:18 UTC on 4 February 2026 when rack inlet temperature rose to 31.4 degrees Celsius.
+Root Cause: Primary chilled-water valve actuator failed in the closed position after 41200 operating hours.
+Service Impact: Non-critical batch indexing paused automatically for 47 minutes; zero customer data loss occurred.
+Mitigation: Facilities switched to redundant loop B at 03:32 UTC, returning rack temperature to 22.0 degrees Celsius by 04:05 UTC.
+Preventive Action: Schedule actuator replacement across all 6 racks within 30 days and add dual-sensor alerting.

@@ -189,7 +189,41 @@ export const WORKSPACES: WorkspaceNavItem[] = [
 ];
 
 export function workspacesForRole(role?: AccountRole | null): WorkspaceNavItem[] {
-  if (role !== "supervisor") {
+  if (role === "reviewer") {
+    return WORKSPACES.filter((item) =>
+      ["home", "projects", "library", "intelligence", "control"].includes(item.id),
+    ).map((item, idx) => {
+      const number = String(idx + 1).padStart(2, "0");
+      if (item.id === "home") {
+        return {
+          ...item,
+          number,
+          href: "/review",
+          match: ["/review", "/about"],
+          children: [
+            { href: "/review", label: "Review queue" },
+            { href: "/about", label: "About DYNAMISM" },
+          ],
+        };
+      }
+      if (item.id === "control") {
+        return {
+          ...item,
+          number,
+          label: "Review",
+          href: "/review",
+          match: ["/review", "/approvals", "/evaluations"],
+          children: [
+            { href: "/review", label: "Review queue" },
+            { href: "/approvals", label: "Approvals" },
+            { href: "/evaluations", label: "Evaluations" },
+          ],
+        };
+      }
+      return { ...item, number };
+    });
+  }
+  if (role !== "supervisor" && role !== "author") {
     return WORKSPACES;
   }
   const filtered = WORKSPACES.filter(

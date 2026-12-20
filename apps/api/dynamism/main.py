@@ -20,6 +20,7 @@ from .errors import install_error_handlers
 from .ids import new_request_id
 from .logging_config import configure_logging
 from .services.metrics.service import record_request
+from .services.security.rate_limit import SlidingWindowRateLimiter
 from .services.system import hardware
 
 log = logging.getLogger("dynamism.api")
@@ -67,14 +68,69 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "X-Session-Token",
             "Last-Event-ID",
         ],
-        expose_headers=["X-Request-Id"],
+        expose_headers=["X-Request-Id", "Retry-After", "X-RateLimit-Limit", "X-RateLimit-Remaining"],
     )
+
+    rate_limiter = SlidingWindowRateLimiter(window_seconds=settings.rate_limit_window_seconds)
+    app.state.rate_limiter = rate_limiter
 
     @app.middleware("http")
     async def request_context(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
         request_id = request.headers.get("X-Request-Id") or new_request_id()
         request.state.request_id = request_id
         started = time.perf_counter()
+
+        # Sliding-window HTTP rate limiting (exempt health probes and CORS preflight).
+        rate_headers: dict[str, str] = {}
+        path = request.url.path
+        is_health = path in {"/api/v1/health", "/api/v1/health/ready", "/api/v1/system/health"} or path.startswith(
+            "/api/v1/health/"
+        )
+        if settings.rate_limit_enabled and request.method != "OPTIONS" and not is_health and path.startswith("/api/"):
+            client_ip = request.client.host if request.client and request.client.host else "unknown"
+            is_auth_login = path == "/api/v1/auth/login" and request.method == "POST"
+            bucket = "auth_login" if is_auth_login else "api"
+            limit = settings.rate_limit_auth_requests if is_auth_login else settings.rate_limit_requests
+            decision = rate_limiter.check(client_ip, bucket, limit)
+            rate_headers = {
+                "X-RateLimit-Limit": str(decision.limit),
+                "X-RateLimit-Remaining": str(decision.remaining),
+            }
+            if not decision.allowed:
+                rate_headers["Retry-After"] = str(decision.retry_after)
+                try:
+                    from .db.session import transaction
+                    from .services.events.service import emit
+
+                    with transaction() as session:
+                        emit(
+                            session,
+                            "security.rate_limited",
+                            payload={
+                                "action": "security.rate_limited",
+                                "user_id": client_ip,
+                                "role": "anonymous",
+                                "bucket": bucket,
+                                "path": path,
+                                "limit": decision.limit,
+                                "retry_after": decision.retry_after,
+                            },
+                        )
+                except Exception:  # noqa: BLE001 - rate limit response must still return 429 cleanly
+                    log.warning("failed to record rate limit event", extra={"request_id": request_id})
+                return JSONResponse(
+                    status_code=429,
+                    content={
+                        "type": "https://dynamism.local/errors/rate-limited",
+                        "title": "Too many requests",
+                        "status": 429,
+                        "code": "RATE_LIMITED",
+                        "detail": f"Rate limit exceeded for {bucket}. Retry after {decision.retry_after}s.",
+                        "request_id": request_id,
+                    },
+                    headers={"X-Request-Id": request_id, **rate_headers},
+                    media_type="application/problem+json",
+                )
 
         # Local token gate (off by default for a single-user local install).
         if settings.local_token and not request.url.path.startswith("/api/v1/health"):
@@ -122,6 +178,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise
         duration = (time.perf_counter() - started) * 1000
         response.headers["X-Request-Id"] = request_id
+        for hdr_key, hdr_val in rate_headers.items():
+            response.headers[hdr_key] = hdr_val
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Cache-Control"] = response.headers.get("Cache-Control", "no-store")
@@ -164,6 +222,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         rag,
         review,
         security,
+        style_guides,
         supervisors,
         system,
         tasks,
@@ -195,6 +254,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         deliverables.router,
         review.router,
         security.router,
+        style_guides.router,
     ):
         app.include_router(router, prefix="/api/v1")
 
