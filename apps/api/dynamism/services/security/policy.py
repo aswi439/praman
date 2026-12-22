@@ -141,9 +141,10 @@ ROLE_ACTIONS: dict[str, frozenset[Action]] = {
     Role.SECURITY_OFFICER.value: frozenset(
         READ_ACTIONS | {Action.SECURITY_WRITE, Action.SECURITY_READ, Action.AUDIT_READ}
     ),
-    # A reviewer reads, comments, requests regeneration and approves; it does not edit content.
+    # A reviewer reads, comments, requests regeneration, marks false flags and approves;
+    # it does not edit content or access admin audit logs (/audit).
     Role.REVIEWER.value: frozenset(
-        READ_ACTIONS
+        (READ_ACTIONS - {Action.AUDIT_READ})
         | {
             Action.CLAIM_REVIEW,
             Action.WORKFLOW_APPROVE,

@@ -255,8 +255,9 @@ def test_phase2_rubric_rbac_false_flag_style_guides_audit_and_export(client) -> 
             assert refreshed.verification_status == orig_ver_status
             assert refreshed.human_review_status == "false_flag"
 
-    # Reviewer MUST receive HTTP 403 on supervisor CRUD and style guide writes.
+    # Reviewer MUST receive HTTP 403 on supervisor CRUD, audit events, and style guide writes.
     assert client.get("/api/v1/supervisors", headers=reviewer_hdr).status_code == 403
+    assert client.get("/api/v1/security/events", headers=reviewer_hdr).status_code == 403
     assert (
         client.post(
             "/api/v1/supervisors",
@@ -346,6 +347,23 @@ def test_rate_limiting_429_and_require_auth_401(tmp_path) -> None:
         # Anonymous call with require_auth=True MUST return 401.
         anon = strict_client.get("/api/v1/projects")
         assert anon.status_code == 401, anon.text
+
+        # Failed login attempt MUST still persist auth.login_failed audit event despite HTTP 401 rollback.
+        bad_login = strict_client.post(
+            "/api/v1/auth/login",
+            json={"user_id": "admin", "password": "wrong_password_test", "expected_role": "admin"},
+        )
+        assert bad_login.status_code == 401
+        ok_login = strict_client.post(
+            "/api/v1/auth/login",
+            json={"user_id": "admin", "password": "admin123", "expected_role": "admin"},
+        )
+        assert ok_login.status_code == 200
+        tok = ok_login.json()["token"]
+        ev_res = strict_client.get("/api/v1/security/events?limit=20", headers={"X-Session-Token": tok})
+        assert ev_res.status_code == 200
+        assert any(item["type"] == "auth.login_failed" for item in ev_res.json()["items"])
+        strict_client.app.state.rate_limiter.reset()
 
         # Trigger sliding-window 429 on /api/* bucket.
         statuses = [strict_client.get("/api/v1/projects").status_code for _ in range(4)]

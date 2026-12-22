@@ -1036,15 +1036,24 @@ export async function streamAssistantMessage(
   }
   let messageId = "";
   let isMock = false;
+  let streamError: ApiError | null = null;
   await readSse(response, (event, data) => {
-    const payload = data as { message_id?: string; delta?: string; is_mock?: boolean };
+    const payload = data as { message_id?: string; delta?: string; is_mock?: boolean; code?: string; detail?: string };
     if (event === "message.start" && payload.message_id) {
       messageId = payload.message_id;
       isMock = Boolean(payload.is_mock);
       onStart?.({ message_id: messageId, is_mock: isMock });
     }
     if (event === "message.delta" && payload.delta) onDelta(payload.delta);
+    if (event === "message.error") {
+      streamError = new ApiError(
+        500,
+        String(payload.code || "MODEL_UNAVAILABLE"),
+        String(payload.detail || "The assistant stream failed."),
+      );
+    }
   });
+  if (streamError) throw streamError;
   return { messageId, isMock };
 }
 
@@ -1055,7 +1064,7 @@ export function subscribeTaskEvents(
 ): EventSource {
   const url = new URL(`${API_BASE}/tasks/${taskId}/events`);
   if (lastEventId) url.searchParams.set("after", lastEventId);
-  const source = new EventSource(url.toString());
+  const source = new EventSource(url.toString(), { withCredentials: true });
   const types = [
     "task.created",
     "task.queued",

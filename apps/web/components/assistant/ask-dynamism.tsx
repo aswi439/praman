@@ -417,7 +417,7 @@ function AskLauncher() {
     <button
       type="button"
       onClick={toggle}
-      className="group fixed bottom-4 right-5 z-40 flex flex-col items-center focus:outline-none"
+      className="group fixed bottom-3 right-3 z-40 flex flex-col items-center focus:outline-none sm:bottom-4 sm:right-5"
       aria-label="Ask DYNAMISM"
       title="Ask DYNAMISM (Ctrl/Cmd + J)"
     >
@@ -425,7 +425,7 @@ function AskLauncher() {
         Ask DYNAMISM
       </span>
       <div className="transition-transform duration-200 group-hover:scale-105 group-active:scale-95">
-        <MeshGradientSVG compact className="w-[58px]" />
+        <MeshGradientSVG compact className="w-[46px] sm:w-[56px]" />
       </div>
     </button>
   );

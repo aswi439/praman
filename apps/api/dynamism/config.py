@@ -114,7 +114,7 @@ class Settings(BaseSettings):
 
     gateway_url: str = "http://127.0.0.1:8100"
     gateway_token: str | None = None
-    gateway_timeout_seconds: float = 5.0
+    gateway_timeout_seconds: float = 15.0
 
     # Phase 06: the assistant and every other module ask the Model Router for inference.
     # 'router' is the local-only path; 'mock' is the labelled test provider.

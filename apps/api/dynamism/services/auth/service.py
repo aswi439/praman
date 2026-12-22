@@ -247,6 +247,7 @@ def login_account(
                 "timestamp": _iso(_now()),
             },
         )
+        session.commit()
         raise DynamismError(
             ErrorCode.UNAUTHORIZED,
             401,

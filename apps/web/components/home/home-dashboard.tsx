@@ -334,6 +334,7 @@ export function HomeDashboard() {
           <div className="flex shrink-0 flex-wrap items-center gap-6">
             <Link
               href="/transformations/new"
+              aria-label={t(primaryLabel)}
               className="uproar-btn relative isolate flex h-12 items-center gap-2 overflow-hidden rounded-full bg-[#0a0a0a] px-6 text-[15px] font-medium text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a0a0a] focus-visible:ring-offset-2"
             >
               <span aria-hidden="true" className="uproar-btn-fill" />
@@ -466,10 +467,10 @@ export function HomeDashboard() {
       ) : null}
 
       {/* Main content */}
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+      <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         {/* Primary work column */}
         <div className="flex min-w-0 flex-col gap-5">
-          <section className="rounded-2xl border border-[#d4d4d8] bg-white p-5">
+          <section className="min-w-0 overflow-hidden rounded-2xl border border-[#d4d4d8] bg-white p-5">
             <SectionHeader
               title="Recent transformations"
               subtitle="Live execution and generated outputs."
@@ -501,13 +502,13 @@ export function HomeDashboard() {
                     <li key={item.id}>
                       <Link
                         href={transformationHref(item)}
-                        className="group flex items-center justify-between gap-4 rounded-xl px-2 py-3 transition-colors hover:bg-[#fafafa]"
+                        className="group flex min-w-0 items-center justify-between gap-3 rounded-xl px-2 py-3 transition-colors hover:bg-[#fafafa]"
                       >
-                        <span className="min-w-0">
+                        <span className="min-w-0 flex-1">
                           <span className="block truncate text-[14px] font-semibold text-[#0a0a0a] group-hover:text-[#fb0000]">
                             {item.request_text || item.deliverable_ids.join(", ") || item.id}
                           </span>
-                          <span className="uproar-mono mt-0.5 block text-[11px] text-[#52525b]">
+                          <span className="uproar-mono mt-0.5 block truncate text-[11px] text-[#52525b]">
                             {`${item.deliverable_ids.length} ${item.deliverable_ids.length === 1 ? "deliverable" : "deliverables"}`} ·{" "}
                             {`${item.artifact_count} ${item.artifact_count === 1 ? "artifact" : "artifacts"}`} ·{" "}
                             {formatDateTime(item.created_at)}
@@ -522,8 +523,8 @@ export function HomeDashboard() {
             </div>
           </section>
 
-          <div className="grid gap-5 md:grid-cols-2">
-            <section className="rounded-2xl border border-[#d4d4d8] bg-white p-5">
+          <div className="grid min-w-0 gap-5 md:grid-cols-2">
+            <section className="min-w-0 overflow-hidden rounded-2xl border border-[#d4d4d8] bg-white p-5">
               <SectionHeader title="Pending reviews" actionLabel="Open queue" actionHref="/review" />
               <div className="mt-3.5">
                 {loading ? (
@@ -538,9 +539,9 @@ export function HomeDashboard() {
                       <li key={item.version_id}>
                         <Link
                           href={`/review/${item.version_id}`}
-                          className="group flex items-center justify-between gap-2.5 rounded-lg px-2 py-2.5 transition-colors hover:bg-[#fafafa]"
+                          className="group flex min-w-0 items-center justify-between gap-2.5 rounded-lg px-2 py-2.5 transition-colors hover:bg-[#fafafa]"
                         >
-                          <span className="min-w-0">
+                          <span className="min-w-0 flex-1">
                             <span className="block truncate text-[13.5px] font-semibold text-[#0a0a0a]">
                               {item.title}
                             </span>
@@ -559,7 +560,7 @@ export function HomeDashboard() {
               </div>
             </section>
 
-            <section className="rounded-2xl border border-[#d4d4d8] bg-white p-5">
+            <section className="min-w-0 overflow-hidden rounded-2xl border border-[#d4d4d8] bg-white p-5">
               <SectionHeader title="Recent outputs" actionLabel="Open outputs" actionHref="/outputs" />
               <div className="mt-3.5">
                 {loading ? (
@@ -574,9 +575,9 @@ export function HomeDashboard() {
                       <li key={artifact.id}>
                         <Link
                           href={`/outputs/${artifact.id}`}
-                          className="group flex items-center justify-between gap-2.5 rounded-lg px-2 py-2.5 transition-colors hover:bg-[#fafafa]"
+                          className="group flex min-w-0 items-center justify-between gap-2.5 rounded-lg px-2 py-2.5 transition-colors hover:bg-[#fafafa]"
                         >
-                          <span className="min-w-0">
+                          <span className="min-w-0 flex-1">
                             <span className="block truncate text-[13.5px] font-semibold text-[#0a0a0a] group-hover:text-[#fb0000]">
                               {artifact.filename}
                             </span>
@@ -597,7 +598,7 @@ export function HomeDashboard() {
 
         {/* Shortcuts, projects & system column */}
         <div className="flex min-w-0 flex-col gap-5">
-          <section className="rounded-2xl border border-[#d4d4d8] bg-white p-5">
+          <section className="min-w-0 overflow-hidden rounded-2xl border border-[#d4d4d8] bg-white p-5">
             <SectionHeader title="Quick actions" />
             <div className="mt-3.5 grid gap-2">
               {quickActions.map((action) => {
@@ -625,7 +626,7 @@ export function HomeDashboard() {
             </div>
           </section>
 
-          <section className="rounded-2xl border border-[#d4d4d8] bg-white p-5">
+          <section className="min-w-0 overflow-hidden rounded-2xl border border-[#d4d4d8] bg-white p-5">
             <SectionHeader title="Recent projects" actionLabel="View all" actionHref="/projects" />
             <div className="mt-3.5">
               {loading ? (
@@ -665,7 +666,7 @@ export function HomeDashboard() {
             </div>
           </section>
 
-          <section className="rounded-2xl border border-[#d4d4d8] bg-white p-5">
+          <section className="min-w-0 overflow-hidden rounded-2xl border border-[#d4d4d8] bg-white p-5">
             <SectionHeader title="System readiness" actionLabel="Details" actionHref="/settings/system" />
             {health ? (
               <div className="mt-3.5 space-y-2.5">

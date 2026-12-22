@@ -560,7 +560,16 @@ export function ReviewWorkspace({ versionId }: { versionId: string }) {
                       <div className="mt-2 space-y-2 text-xs">
                         <p className="text-secondary">
                           Status: <strong>{String(workspace.verification.status ?? "unknown")}</strong>
-                          {workspace.verification.counts ? ` · ${JSON.stringify(workspace.verification.counts)}` : ""}
+                          {workspace.verification.counts &&
+                          typeof workspace.verification.counts === "object" &&
+                          Object.keys(workspace.verification.counts).length > 0 ? (
+                            <span>
+                              {" · "}
+                              {Object.entries(workspace.verification.counts as Record<string, unknown>)
+                                .map(([key, value]) => `${String(value)} ${key.replace(/_/g, " ")}`)
+                                .join(" · ")}
+                            </span>
+                          ) : null}
                           {typeof rawUnresolved === "number" && typeof adjUnresolved === "number" ? (
                             <span className="ml-2 text-tertiary">
                               (Raw automated unresolved: {rawUnresolved} · After false-flag review: {adjUnresolved})
@@ -1284,7 +1293,7 @@ export function ReviewWorkspace({ versionId }: { versionId: string }) {
         </div>
 
         {/* Action rail */}
-        <aside className="space-y-3">
+        <aside className="space-y-3 pb-14 xl:pb-16">
           <section className="card space-y-3 p-4">
             <div>
               <h2 className="panel-title">Human decision</h2>
@@ -1463,7 +1472,7 @@ export function ReviewWorkspace({ versionId }: { versionId: string }) {
               <ul className="space-y-1.5">
                 {workspace.artifacts.map((artifact) => (
                   <li key={artifact.id} className="rounded-control border border-subtle px-2 py-1.5">
-                    <p className="truncate font-medium text-primary">{artifact.filename}</p>
+                    <p className="break-all font-medium text-primary">{artifact.filename}</p>
                     <p className="text-[11px] text-tertiary">
                       {artifact.format} · {formatBytes(artifact.size_bytes)} · security {artifact.security_status || "PENDING"}
                     </p>

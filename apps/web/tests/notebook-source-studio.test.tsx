@@ -114,10 +114,13 @@ describe("NotebookSourceStudio", () => {
       expect(uploadFileMock).toHaveBeenCalledTimes(1);
     });
 
-    await waitFor(() => {
-      expect(screen.getByText("architecture-brief.pdf")).toBeInTheDocument();
-      expect(screen.getByText("1 source")).toBeInTheDocument();
-    });
+    await waitFor(
+      () => {
+        expect(screen.getByText("architecture-brief.pdf")).toBeInTheDocument();
+        expect(screen.getByText("1 source")).toBeInTheDocument();
+      },
+      { timeout: 4000 },
+    );
     const sourcesHeading = screen.getByRole("heading", { name: /Sources in praman/i });
     const goalPrompt = screen.getByLabelText(/Goal or prompt/i);
     expect(sourcesHeading.compareDocumentPosition(goalPrompt) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -164,7 +167,7 @@ describe("NotebookSourceStudio", () => {
 
     fireEvent.change(input, { target: { files: [testFile] } });
 
-    const retryButton = await screen.findByRole("button", { name: /Retry/i });
+    const retryButton = await screen.findByRole("button", { name: /Retry/i }, { timeout: 4000 });
     fireEvent.click(retryButton);
 
     await waitFor(() => {

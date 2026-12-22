@@ -213,8 +213,8 @@ export default function LoginPage() {
           <section className="relative flex flex-col justify-between overflow-hidden rounded-2xl border-[1.5px] border-[#0a0a0a] bg-white p-6 shadow-[4px_4px_0_#0a0a0a]">
             <div>
               <div className="flex items-center justify-between gap-2 border-b border-[#e4e4e7] pb-4">
-                <div className="flex items-center gap-2.5">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0a0a0a] text-white">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0a0a0a] text-white">
                     <ShieldIcon size={17} />
                   </span>
                   <div>
@@ -309,8 +309,8 @@ export default function LoginPage() {
           <section className="relative flex flex-col justify-between overflow-hidden rounded-2xl border-[1.5px] border-[#0a0a0a] bg-white p-6 shadow-[4px_4px_0_#fb0000]">
             <div>
               <div className="flex items-center justify-between gap-2 border-b border-[#e4e4e7] pb-4">
-                <div className="flex items-center gap-2.5">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#fb0000] text-white">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#fb0000] text-white">
                     <UsersIcon size={17} />
                   </span>
                   <div>
@@ -395,8 +395,8 @@ export default function LoginPage() {
           <section className="relative flex flex-col justify-between overflow-hidden rounded-2xl border-[1.5px] border-[#0a0a0a] bg-white p-6 shadow-[4px_4px_0_#0a0a0a]">
             <div>
               <div className="flex items-center justify-between gap-2 border-b border-[#e4e4e7] pb-4">
-                <div className="flex items-center gap-2.5">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0a0a0a] text-white">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0a0a0a] text-white">
                     <UsersIcon size={17} />
                   </span>
                   <div>
@@ -491,8 +491,8 @@ export default function LoginPage() {
           <section className="relative flex flex-col justify-between overflow-hidden rounded-2xl border-[1.5px] border-[#0a0a0a] bg-white p-6 shadow-[4px_4px_0_#0a0a0a]">
             <div>
               <div className="flex items-center justify-between gap-2 border-b border-[#e4e4e7] pb-4">
-                <div className="flex items-center gap-2.5">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0a0a0a] text-[#fb0000]">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0a0a0a] text-[#fb0000]">
                     <ShieldIcon size={17} />
                   </span>
                   <div>

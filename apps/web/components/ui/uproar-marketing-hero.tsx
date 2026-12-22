@@ -998,7 +998,7 @@ export const UproarIntro = ({ name, pace = 1.35, rootRef, onFinish, className }:
   }, [ onFinish, pace, rootRef ])
 
   return (
-    <div aria-hidden='true' className={cn('uproar-intro absolute inset-0 z-[100] grid place-items-center', className)}>
+    <div aria-hidden='true' className={cn('uproar-intro pointer-events-none absolute inset-0 z-[100] grid place-items-center', className)}>
       <div ref={backdropRef} className='absolute inset-0 bg-background' />
       <div ref={rowRef} className='relative flex items-center gap-[0.32em] text-[clamp(3rem,7cqi,5.5rem)] text-foreground'>
         <div ref={symbolRef} className='relative size-[1.45em]'>
