@@ -1,4 +1,4 @@
-# Academic Research and Techniques
+# Academic Research and Techniques - demo
 
 Status: **research**, checked 2026-12-13. Papers are cited by title, authors where known,
 venue, date and URL. Reported results are the authors' own; none were reproduced here.
