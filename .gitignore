@@ -3,14 +3,18 @@
 .venv-paddle/
 .run/
 __pycache__/
-*.pyc
+*.py[cod]
+*.egg-info/
+dist/
+build/
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
 htmlcov/
 .coverage
+coverage.xml
 
-# Node
+# Node / Next.js
 node_modules/
 .next/
 out/
@@ -19,18 +23,35 @@ out/
 # Local data: database, blobs, logs, uploads, backups. Never commit.
 /data/
 apps/api/data/
+backups/
 *.db
 *.db-wal
 *.db-shm
+*.log
+*.pid
 .env
-.env.local
+.env.*
+!.env.example
 
-# Local model weights. Downloaded on purpose with the scripts/fetch_*.py files.
+# Local model weights and downloaded archives. Provisioned via scripts/artifacts.py.
 models/whisper/
 models/vision/
 models/diarization/
 models/paddleocr/
 models/rerank/
+models/tts/
+models/shared/
+*.tar.bz2
+*.safetensors
+*.onnx
+*.part
+*.tmp
+
+# Offline distribution bundles and scratch artifacts (never commit)
+dist-offline/
+dynamism-offline-*/
+transform_resp*.json
+ocr_probe.png
 
 # OS noise
 .DS_Store

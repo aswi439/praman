@@ -1,0 +1,28 @@
+# Normalize line endings across Windows, Linux and macOS contributors.
+* text=auto eol=lf
+
+# Windows scripts must keep CRLF for cmd/PowerShell compatibility.
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Shell scripts must keep LF even when checked out on Windows.
+*.sh text eol=lf
+
+# Explicit binary formats.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.zip binary
+*.gz binary
+*.bz2 binary
+*.onnx binary
+*.safetensors binary
+*.bin binary

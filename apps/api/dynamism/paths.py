@@ -25,7 +25,21 @@ def catalog_dir() -> Path:
 
 
 def models_dir() -> Path:
+    override = os.environ.get("DYNAMISM_MODELS_DIR", "").strip()
+    if override:
+        path = Path(override).expanduser()
+        return path.resolve() if path.is_absolute() else (repo_root() / path).resolve()
     return repo_root() / "models"
+
+
+def resolve_model_path(configured: str) -> Path:
+    """Resolve a configured model path against DYNAMISM_MODELS_DIR when it uses ``models/...``."""
+    path = Path(configured).expanduser()
+    if path.is_absolute():
+        return path
+    if path.parts and path.parts[0] == "models":
+        return models_dir().joinpath(*path.parts[1:])
+    return repo_root() / path
 
 
 def agents_dir() -> Path:

@@ -27,11 +27,13 @@ av==15.1.0
 # sherpa-onnx is Apache-2.0 and runs on CPU through ONNX Runtime.
 sherpa-onnx==2.0.4
 
-# Local vision-language understanding. The model is opt-in: scripts/fetch_vision_model.py
+# Local vision-language understanding & artifact download. Weights are opt-in:
+#   python scripts/artifacts.py fetch --only moondream2
 # Install a matching torch build first, for example:
-#   pip install --index-url https://download.pytorch.org/whl/cu128 torch
+#   pip install --index-url https://download.pytorch.org/whl/cu128 torch==2.11.0
 # or, without a CUDA GPU:
-#   pip install --index-url https://download.pytorch.org/whl/cpu torch
+#   pip install --index-url https://download.pytorch.org/whl/cpu torch==2.11.0
+huggingface_hub>=0.36,<1
 torch>=2.7
 transformers>=4.51,<5
 accelerate>=1.0

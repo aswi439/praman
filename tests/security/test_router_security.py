@@ -35,7 +35,10 @@ def test_no_cloud_sdk_or_hosted_endpoint_anywhere() -> None:
         re.compile(r"api\.openai\.com|api\.anthropic\.com|generativelanguage\.googleapis\.com"),
     )
     for path in list(root.rglob("*.py")):
-        if any(part in {".venv", "node_modules", "__pycache__"} for part in path.parts):
+        if any(
+            part in {".venv", ".venv-paddle", ".git", "node_modules", "__pycache__", "models", "dist-offline"}
+            for part in path.parts
+        ):
             continue
         text = path.read_text(encoding="utf-8", errors="ignore")
         if any(pattern.search(text) for pattern in patterns):

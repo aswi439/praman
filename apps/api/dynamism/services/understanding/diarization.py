@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from ...context import get_store
-from ...paths import models_dir, repo_root
+from ...paths import models_dir, resolve_model_path
 from .types import SourceBundle
 
 ADAPTER_ID = "audio.diarization"
@@ -27,10 +27,9 @@ _SYSTEMS: dict[tuple[str, str, int, float], Any] = {}
 
 def resolve_dir(settings: Any) -> Path:
     configured = str(getattr(settings, "diarization_dir", "") or "").strip()
-    path = Path(configured).expanduser() if configured else models_dir() / "diarization"
-    if not path.is_absolute():
-        path = repo_root() / path
-    return path
+    if configured:
+        return resolve_model_path(configured)
+    return models_dir() / "diarization"
 
 
 def model_paths(settings: Any) -> tuple[Path, Path]:

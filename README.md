@@ -40,6 +40,9 @@ Users upload documents (**PDFs up to 50 pages**, DOCX, XLSX, PPTX, TXT, images, 
 - **5-Output Performance Benchmark (deterministic mock router):** See [`benchmarks/results/phase2_perf.json`](benchmarks/results/phase2_perf.json)
 - **Environment Variables Reference:** See [`docs/ENVIRONMENT_VARIABLES.md`](docs/ENVIRONMENT_VARIABLES.md)
 - **Full Environment & Model Rebuild Guide:** See [`docs/REBUILD_LOCAL_ENV.md`](docs/REBUILD_LOCAL_ENV.md)
+- **Repository Optimization & Artifact Architecture:** See [`docs/REPOSITORY_OPTIMIZATION.md`](docs/REPOSITORY_OPTIMIZATION.md)
+- **Developer Onboarding (Clone → Setup → Update → Offline Run):** See [`docs/DEVELOPER_ONBOARDING.md`](docs/DEVELOPER_ONBOARDING.md)
+- **Branch-Based Team Collaboration & Shared Model Cache:** See [`docs/BRANCH_COLLABORATION.md`](docs/BRANCH_COLLABORATION.md)
 
 ---
 
@@ -96,8 +99,8 @@ dynamism/
 ├── catalog/                 # 170 YAML deliverable definitions (160 active/selectable, 10 blocked) & templates
 ├── database/                # Alembic config & migrations (single head: g1b2c3d4e5f7)
 ├── services/                # Model gateway adapters (Ollama, runtime routing, hardware snapshot) & subsystems
-├── models/                  # Model registry & routing configs (weights excluded from Git)
-├── scripts/                 # Setup, migration, model fetch scripts, dev/start-prod, test.ps1/.sh & rebuild_full.ps1
+├── models/                  # Model registry, routing & artifacts.yaml manifest (weights excluded from Git)
+├── scripts/                 # Idempotent setup, incremental update, artifacts.py, offline bundle, dev/start-prod & test scripts
 ├── tests/                   # Unit, integration (incl. Phase-2 Step 1 & rubric), security & e2e suites
 ├── benchmarks/              # 10-doc faithfulness workload/runner, 5-output perf runner & saved JSON results
 └── docs/                    # Faithfulness report, env vars, architecture specs, phase reports & rebuild guide
@@ -109,27 +112,45 @@ dynamism/
 
 ---
 
-## Quick Start (Windows 11)
+## Quick Start (Windows 11 / Linux / macOS)
 
-Requires **Python 3.12** (`>=3.12,<3.13`), **Node.js 20+**, and **Git**.
+Requires **Python 3.12.x** (`>=3.12,<3.13`), **Node.js 20+**, **Git**, and **Ollama** (for local chat/embedding models). Full onboarding details live in [`docs/DEVELOPER_ONBOARDING.md`](docs/DEVELOPER_ONBOARDING.md).
 
-### Option A — Automated Full Rebuild (Environment + Models + Ollama)
+### Option A — Full Local Setup (Environments + Models + Ollama)
 
 ```powershell
 git clone https://github.com/aswi439/praman.git
 cd praman
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\rebuild_full.ps1
-# (Add -CpuOnly if no NVIDIA GPU is present)
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup.ps1 -WithMedia -WithOcr -WithModels
+# (Add -CpuOnly without an NVIDIA GPU, or -ModelsDir D:\DynamismModels to share one cache across branches)
 ```
 
-### Option B — Step-by-Step Setup
+*(Alias: `.\scripts\rebuild_full.ps1` forwards to the same `setup.ps1` command.)*
 
-1. **Base setup** (creates `.venv`, installs `requirements-dev.txt`, runs `npm install`, creates `.env`, runs Alembic migrations to `g1b2c3d4e5f7`):
+### Option B — Fast Core Setup & Daily Incremental Updates
+
+1. **Base setup** (creates `.venv`, installs pinned `requirements-dev.txt` via `constraints-py312.txt`, runs `npm ci`, creates `.env` without overwriting an existing one, runs Alembic migrations to `g1b2c3d4e5f7`):
    ```powershell
+   # Windows PowerShell
    powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup.ps1
+
+   # Linux / macOS / Git Bash
+   ./scripts/setup.sh
    ```
-2. **Media/OCR packages & model weights** — follow [`docs/REBUILD_LOCAL_ENV.md`](docs/REBUILD_LOCAL_ENV.md).
-3. **Start services:**
+   Re-running `setup` is idempotent — `.run/deps.stamp` skips `pip` and `npm` when manifests are unchanged.
+2. **Provision or verify models independently** (weights stay outside Git; set `DYNAMISM_MODELS_DIR` to share one cache across branches/worktrees):
+   ```powershell
+   .\.venv\Scripts\python.exe scripts\artifacts.py status
+   .\.venv\Scripts\python.exe scripts\artifacts.py fetch          # Downloads missing/invalid artifacts only
+   .\.venv\Scripts\python.exe scripts\artifacts.py verify         # Full SHA-256 verification
+   ```
+   Air-gapped machines can build and import an offline bundle outside Git with `.\scripts\build_offline_bundle.ps1 -OutDir ..\dynamism-offline-v1` and `.\scripts\setup.ps1 -Offline -OfflineBundle ..\dynamism-offline-v1`.
+3. **Daily team updates** (refuses to pull over uncommitted changes; uses `--ff-only`; installs only changed dependency groups; runs safe migrations):
+   ```powershell
+   .\scripts\update.ps1 -CheckOnly   # Read-only check
+   .\scripts\update.ps1              # Pull + incremental update + model verification
+   ```
+4. **Start offline runtime services** (set `DYNAMISM_OFFLINE_MODE=true` in `.env` after provisioning to block any fallback download):
    - **Full stack (`start-prod.ps1`)** — starts **Model Gateway (`:8100`)**, API (`:8000`), Worker, and Web (`:3000`), defaulting `DYNAMISM_REQUIRE_AUTH=true`:
      ```powershell
      .\scripts\start-prod.ps1
@@ -138,6 +159,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\rebuild_full.ps1
      ```powershell
      .\scripts\dev.ps1
      ```
+
+See [`docs/REBUILD_LOCAL_ENV.md`](docs/REBUILD_LOCAL_ENV.md), [`docs/BRANCH_COLLABORATION.md`](docs/BRANCH_COLLABORATION.md), and [`docs/REPOSITORY_OPTIMIZATION.md`](docs/REPOSITORY_OPTIMIZATION.md) for manual steps, shared-cache branching, and cleanup commands.
 
 ---
 
@@ -185,6 +208,9 @@ $env:PYTHONPATH = "apps/api;.;tests"
 - **10-Document Faithfulness Report:** [`docs/FAITHFULNESS_EVALUATION_REPORT.md`](docs/FAITHFULNESS_EVALUATION_REPORT.md)
 - **Environment Variables Reference:** [`docs/ENVIRONMENT_VARIABLES.md`](docs/ENVIRONMENT_VARIABLES.md)
 - **Full Environment & Weight Restoration:** [`docs/REBUILD_LOCAL_ENV.md`](docs/REBUILD_LOCAL_ENV.md)
+- **Repository Optimization & Artifact Architecture:** [`docs/REPOSITORY_OPTIMIZATION.md`](docs/REPOSITORY_OPTIMIZATION.md)
+- **Developer Onboarding:** [`docs/DEVELOPER_ONBOARDING.md`](docs/DEVELOPER_ONBOARDING.md)
+- **Branch-Based Collaboration:** [`docs/BRANCH_COLLABORATION.md`](docs/BRANCH_COLLABORATION.md)
 - **Documentation Hub:** [`docs/README.md`](docs/README.md)
 - **Architecture & Security:** [`docs/SYSTEM_ARCHITECTURE.md`](docs/SYSTEM_ARCHITECTURE.md), [`docs/SECURITY_AND_PRIVACY_ARCHITECTURE.md`](docs/SECURITY_AND_PRIVACY_ARCHITECTURE.md)
 - **Phase 12 Deployment & Final Acceptance:** [`docs/PHASE_12_DEPLOYMENT_GUIDE.md`](docs/PHASE_12_DEPLOYMENT_GUIDE.md), [`docs/PHASE_12_FINAL_ACCEPTANCE_REPORT.md`](docs/PHASE_12_FINAL_ACCEPTANCE_REPORT.md)

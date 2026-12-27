@@ -14,16 +14,25 @@ MIT. Nothing is sent back to a vendor after download.
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
+def _default_models_dir() -> Path:
+    override = os.environ.get("DYNAMISM_MODELS_DIR", "").strip()
+    if override:
+        path = Path(override).expanduser()
+        return path.resolve() if path.is_absolute() else (REPO_ROOT / path).resolve()
+    return REPO_ROOT / "models"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Download a local Whisper model")
     parser.add_argument("--size", default="tiny.en", help="Whisper model size, for example tiny.en or base.en")
-    parser.add_argument("--output", default=None, help="Target directory (default: models/whisper/<size>)")
+    parser.add_argument("--output", default=None, help="Target directory (default: <models_dir>/whisper/<size>)")
     args = parser.parse_args(argv)
 
     try:
@@ -33,7 +42,14 @@ def main(argv: list[str] | None = None) -> int:
         print("  .venv/Scripts/python.exe -m pip install -r apps/api/requirements-media.txt", file=sys.stderr)
         return 1
 
-    target = Path(args.output) if args.output else REPO_ROOT / "models" / "whisper" / args.size
+    env_dir = os.environ.get("DYNAMISM_ASR_MODEL_DIR", "").strip()
+    if args.output:
+        target = Path(args.output).expanduser()
+    elif env_dir:
+        candidate = Path(env_dir).expanduser()
+        target = candidate if candidate.is_absolute() else (REPO_ROOT / candidate)
+    else:
+        target = _default_models_dir() / "whisper" / args.size
     target.mkdir(parents=True, exist_ok=True)
     print(f"Downloading {args.size} into {target} ...")
     download_model(args.size, output_dir=str(target))

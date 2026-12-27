@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from ...context import get_store
-from ...paths import models_dir, repo_root
+from ...paths import models_dir, resolve_model_path
 from ..security.untrusted import scan_instruction_signals
 from . import diarization
 from .types import Observation, SourceBundle
@@ -72,10 +72,9 @@ def default_model_dir() -> Path:
 
 def resolve_model_dir(settings: Any) -> Path:
     configured = str(getattr(settings, "asr_model_dir", "") or "").strip()
-    path = Path(configured).expanduser() if configured else default_model_dir()
-    if not path.is_absolute():
-        path = repo_root() / path
-    return path
+    if configured:
+        return resolve_model_path(configured)
+    return default_model_dir()
 
 
 def model_available(settings: Any) -> tuple[bool, str | None]:

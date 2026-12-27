@@ -16,6 +16,7 @@ on this machine only. No image or question is sent to a vendor.
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -24,11 +25,19 @@ DEFAULT_REPO = "vikhyatk/moondream2"
 DEFAULT_REVISION = "2025-06-21"
 
 
+def _default_models_dir() -> Path:
+    override = os.environ.get("DYNAMISM_MODELS_DIR", "").strip()
+    if override:
+        path = Path(override).expanduser()
+        return path.resolve() if path.is_absolute() else (REPO_ROOT / path).resolve()
+    return REPO_ROOT / "models"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Download the local Moondream 2 vision-language model")
     parser.add_argument("--repo", default=DEFAULT_REPO, help="Hugging Face repository id")
     parser.add_argument("--revision", default=DEFAULT_REVISION, help="Pinned revision tag")
-    parser.add_argument("--output", default=None, help="Target directory (default: models/vision/moondream2)")
+    parser.add_argument("--output", default=None, help="Target directory (default: <models_dir>/vision/moondream2)")
     args = parser.parse_args(argv)
 
     try:
@@ -38,7 +47,14 @@ def main(argv: list[str] | None = None) -> int:
         print("  .venv/Scripts/python.exe -m pip install -r apps/api/requirements-media.txt", file=sys.stderr)
         return 1
 
-    target = Path(args.output) if args.output else REPO_ROOT / "models" / "vision" / "moondream2"
+    env_dir = os.environ.get("DYNAMISM_VLM_MODEL_DIR", "").strip()
+    if args.output:
+        target = Path(args.output).expanduser()
+    elif env_dir:
+        candidate = Path(env_dir).expanduser()
+        target = candidate if candidate.is_absolute() else (REPO_ROOT / candidate)
+    else:
+        target = _default_models_dir() / "vision" / "moondream2"
     target.mkdir(parents=True, exist_ok=True)
     print(f"Downloading {args.repo}@{args.revision} into {target} ...")
     snapshot_download(

@@ -21,6 +21,7 @@ Runtime: sherpa-onnx (Apache-2.0) on ONNX Runtime. All inference is local and on
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import tarfile
 import urllib.request
@@ -30,27 +31,45 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 BASE = "https://github.com/k2-fsa/sherpa-onnx/releases/download"
 SEGMENTATION = f"{BASE}/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2"
 EMBEDDING = f"{BASE}/speaker-recongition-models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"
+SEGMENTATION_DIR_NAME = "sherpa-onnx-pyannote-segmentation-3-0"
+
+
+def _default_models_dir() -> Path:
+    override = os.environ.get("DYNAMISM_MODELS_DIR", "").strip()
+    if override:
+        path = Path(override).expanduser()
+        return path.resolve() if path.is_absolute() else (REPO_ROOT / path).resolve()
+    return REPO_ROOT / "models"
 
 
 def _download(url: str, target: Path) -> None:
     print(f"Downloading {url} ...")
-    with urllib.request.urlopen(url, timeout=120) as response, target.open("wb") as handle:
+    part = target.with_suffix(target.suffix + ".part")
+    with urllib.request.urlopen(url, timeout=120) as response, part.open("wb") as handle:  # noqa: S310
         while True:
             chunk = response.read(1 << 20)
             if not chunk:
                 break
             handle.write(chunk)
+    part.replace(target)
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Download local speaker diarization models")
-    parser.add_argument("--output", default=None, help="Target directory (default: models/diarization)")
+    parser.add_argument("--output", default=None, help="Target directory (default: <models_dir>/diarization)")
     args = parser.parse_args(argv)
 
-    target = Path(args.output) if args.output else REPO_ROOT / "models" / "diarization"
+    env_dir = os.environ.get("DYNAMISM_DIARIZATION_DIR", "").strip()
+    if args.output:
+        target = Path(args.output).expanduser()
+    elif env_dir:
+        candidate = Path(env_dir).expanduser()
+        target = candidate if candidate.is_absolute() else (REPO_ROOT / candidate)
+    else:
+        target = _default_models_dir() / "diarization"
     target.mkdir(parents=True, exist_ok=True)
 
-    segment_dir = target / "pyannote-segmentation-3-0"
+    segment_dir = target / SEGMENTATION_DIR_NAME
     if (segment_dir / "model.onnx").is_file():
         print(f"Segmentation model already present in {segment_dir}.")
     else:

@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from ...paths import models_dir, repo_root
+from ...paths import models_dir, resolve_model_path
 from ..security.untrusted import scan_instruction_signals
 
 ADAPTER_ID = "image.semantics"
@@ -53,10 +53,9 @@ def default_model_dir() -> Path:
 
 def resolve_model_dir(settings: Any) -> Path:
     configured = str(getattr(settings, "vlm_model_dir", "") or "").strip()
-    path = Path(configured).expanduser() if configured else default_model_dir()
-    if not path.is_absolute():
-        path = repo_root() / path
-    return path
+    if configured:
+        return resolve_model_path(configured)
+    return default_model_dir()
 
 
 def _weights_present(path: Path) -> bool:

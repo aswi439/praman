@@ -1,0 +1,10 @@
+# Isolated PaddleOCR environment (.venv-paddle).
+# PaddlePaddle 3.3.1 pins conflicting numpy/pillow/pydantic versions compared to the
+# main API environment (.venv), so it must always be installed into its own venv.
+#
+# Install with:
+#   .venv-paddle\Scripts\python.exe -m pip install -r apps\api\requirements-ocr.txt -c apps\api\constraints-paddle-py312.txt
+paddleocr==3.8.0
+paddlepaddle==3.3.1
+paddlex[ocr]==3.8.0
+tokenizers==0.21.4

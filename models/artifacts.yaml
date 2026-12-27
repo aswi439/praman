@@ -1,0 +1,243 @@
+# Centralized AI model & artifact manifest for DYNAMISM.
+#
+# Source code lives in Git (~13 MB). Heavyweight weights (~8.7 GB on disk + Ollama models)
+# are provisioned independently via `python scripts/artifacts.py`.
+#
+# Nothing in the application downloads weights at runtime.
+# Set DYNAMISM_MODELS_DIR to share one model cache across branches, worktrees or checkouts.
+manifest_version: 1
+default_models_dir: models
+
+artifacts:
+  - id: ollama_qwen3_4b_instruct
+    purpose: Primary local chat, reasoning, summarisation, translation and deliverable generation
+    kind: ollama
+    runtime: ollama
+    runtime_ref: qwen3:4b-instruct-2507-q4_K_M
+    version: "2507-q4_K_M"
+    digest_prefix: "0edcdef34593"
+    approx_size_mb: 2500
+    source: "https://ollama.com/library/qwen3"
+    licence: Apache-2.0
+    redistributable: true
+    offline_export: manual_ollama_store
+    required: true
+    hardware: "GPU preferred (~3.5 GB VRAM); CPU fallback ok"
+    notes: >
+      Managed by Ollama outside this repository. Provision with
+      `ollama pull qwen3:4b-instruct-2507-q4_K_M`.
+
+  - id: ollama_nomic_embed
+    purpose: Local 768-dim text embeddings for RAG retrieval
+    kind: ollama
+    runtime: ollama
+    runtime_ref: nomic-embed-text:latest
+    version: "latest"
+    digest_prefix: "0a109f422b47"
+    approx_size_mb: 274
+    source: "https://ollama.com/library/nomic-embed-text"
+    licence: Apache-2.0
+    redistributable: true
+    offline_export: manual_ollama_store
+    required: true
+    hardware: "CPU ok (~0.5 GB VRAM/RAM)"
+    notes: >
+      Managed by Ollama outside this repository. Provision with
+      `ollama pull nomic-embed-text`.
+
+  - id: whisper_tiny_en
+    purpose: Local speech-to-text (ASR) for audio and video ingestion
+    kind: hf_whisper
+    runtime: faster-whisper
+    whisper_size: tiny.en
+    version: "tiny.en"
+    local_path: whisper/tiny.en
+    approx_size_mb: 74.5
+    source: "https://huggingface.co/Systran/faster-whisper-tiny.en"
+    licence: MIT
+    redistributable: true
+    offline_export: true
+    required: false
+    hardware: "CPU int8 default; CUDA optional"
+    required_files:
+      - path: config.json
+      - path: tokenizer.json
+      - path: vocabulary.txt
+      - path: model.bin
+        size_bytes: 75537502
+        sha256: "1a5afae06a4db91c975c9a9d78be5cc110ee4ea022ad57d55492e4550e936b2a"
+
+  - id: diarization_bundle
+    purpose: Local speaker diarization (pyannote segmentation + 3D-Speaker CAM++ embeddings)
+    kind: multi_url
+    runtime: sherpa-onnx
+    version: "pyannote-3.0+campplus-en"
+    local_path: diarization
+    approx_size_mb: 35.4
+    source: "https://github.com/k2-fsa/sherpa-onnx/releases"
+    licence: "MIT (pyannote segmentation) / Apache-2.0 (3D-Speaker CAM++)"
+    redistributable: true
+    offline_export: true
+    required: false
+    hardware: "CPU only (ONNX Runtime)"
+    downloads:
+      - url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2"
+        type: tar_bz2
+        extract_to: "."
+      - url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"
+        type: file
+        dest: "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"
+        size_bytes: 29596979
+        sha256: "98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb5"
+    required_files:
+      - path: sherpa-onnx-pyannote-segmentation-3-0/model.onnx
+        size_bytes: 5992913
+        sha256: "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079"
+      - path: 3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx
+        size_bytes: 29596979
+        sha256: "98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb5"
+
+  - id: tts_kokoro_en
+    purpose: Local English text-to-speech (Kokoro-82M INT8) for audio/video outputs
+    kind: tarball_url
+    runtime: sherpa-onnx
+    version: "v1.0-int8"
+    local_path: tts/kokoro-int8-multi-lang-v1_0
+    alternate_paths:
+      - tts/kokoro
+      - tts/kokoro-int8-multi-lang-v1_1
+    approx_size_mb: 181.1
+    source: "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2"
+    extract_dirname: kokoro-int8-multi-lang-v1_0
+    licence: Apache-2.0
+    redistributable: true
+    offline_export: true
+    required: false
+    hardware: "CPU only (ONNX Runtime)"
+    required_files:
+      - path: model.int8.onnx
+        size_bytes: 114202993
+        sha256: "75635ea3b85a32d00094dcdd61a258aba87c160f7c264c304a7b3ae9d734195e"
+      - path: voices.bin
+        size_bytes: 28200960
+        sha256: "1c5a5b983d3d50d8586d437a51f3faa2da7919ce76a013c081e65671a3447c29"
+      - path: tokens.txt
+        size_bytes: 687
+        sha256: "6ebb6bb288f20f3ae8d004d3c2ca27697da27c037d75e81a60e2a6a663f95425"
+
+  - id: tts_indic_hi
+    purpose: Local Hindi text-to-speech (Indic Tiny TTS ONNX)
+    kind: hf_snapshot
+    runtime: onnxruntime
+    repo_id: sulabhkatiyar/indic-tiny-tts-hindi
+    revision: null
+    local_path: tts/indic-tiny-hi
+    approx_size_mb: 96.4
+    source: "https://huggingface.co/sulabhkatiyar/indic-tiny-tts-hindi"
+    ignore_patterns: ["*.safetensors", "samples/*", "assets/*", ".gitattributes"]
+    licence: "CC-BY-4.0 (weights) / MIT (code)"
+    redistributable: true
+    redistribution_note: "Attribution required under CC-BY-4.0; retain LICENSE.md and MANIFEST.json."
+    offline_export: true
+    required: false
+    hardware: "CPU only (ONNX Runtime)"
+    required_files:
+      - path: config.json
+      - path: MANIFEST.json
+      - path: onnx/text_encoder.onnx
+        size_bytes: 17695838
+        sha256: "38df505ea822800d91a13bdc4a670f81ee964e9e0fe24a705590859fe7cfd08f"
+    required_dirs:
+      - indic_tiny_tts
+
+  - id: tts_indic_ta
+    purpose: Local Tamil text-to-speech (Indic Tiny TTS ONNX)
+    kind: hf_snapshot
+    runtime: onnxruntime
+    repo_id: sulabhkatiyar/indic-tiny-tts-tamil
+    revision: null
+    local_path: tts/indic-tiny-ta
+    approx_size_mb: 96.4
+    source: "https://huggingface.co/sulabhkatiyar/indic-tiny-tts-tamil"
+    ignore_patterns: ["*.safetensors", "samples/*", "assets/*", ".gitattributes"]
+    licence: "CC-BY-4.0 (weights) / MIT (code)"
+    redistributable: true
+    redistribution_note: "Attribution required under CC-BY-4.0; retain LICENSE.md and MANIFEST.json."
+    offline_export: true
+    required: false
+    hardware: "CPU only (ONNX Runtime)"
+    required_files:
+      - path: config.json
+      - path: MANIFEST.json
+      - path: onnx/text_encoder.onnx
+        size_bytes: 17687134
+        sha256: "913df02b6f584c6725ee74c955d7c55544ae5aab62bf66e3f8eb422612f41b67"
+    required_dirs:
+      - indic_tiny_tts
+
+  - id: moondream2
+    purpose: Local vision-language understanding (diagrams, charts, images, video frames)
+    kind: hf_snapshot
+    runtime: transformers
+    repo_id: vikhyatk/moondream2
+    revision: "2025-06-21"
+    local_path: vision/moondream2
+    approx_size_mb: 3679.5
+    source: "https://huggingface.co/vikhyatk/moondream2"
+    allow_patterns: ["*.json", "*.py", "*.safetensors", "*.txt", "*.model"]
+    ignore_patterns: ["*.ckpt", "*.pth", "*.bin"]
+    licence: Apache-2.0
+    redistributable: true
+    offline_export: true
+    required: false
+    hardware: "GPU preferred (~3.8 GB VRAM fp16); CPU fallback ok"
+    required_files:
+      - path: config.json
+        size_bytes: 277
+        sha256: "c4d59ae1179c1792ad49b8aeb59092101cc948d7b1914ed549689aed2c1fa083"
+      - path: model.safetensors
+        size_bytes: 3854538968
+        sha256: "70a7d94c0c8349eb58ed2d9e636ef2d0916960f321ecabeac6354b8ba3d7403f"
+
+  - id: bge_reranker_v2_m3
+    purpose: Local cross-encoder reranker (568M) for RAG retrieval ranking
+    kind: hf_snapshot
+    runtime: transformers
+    repo_id: BAAI/bge-reranker-v2-m3
+    revision: null
+    local_path: rerank/bge-reranker-v2-m3
+    approx_size_mb: 2187.3
+    source: "https://huggingface.co/BAAI/bge-reranker-v2-m3"
+    licence: Apache-2.0
+    redistributable: true
+    offline_export: true
+    required: false
+    hardware: "GPU preferred (~2.3 GB VRAM fp16); CPU fallback ok"
+    required_files:
+      - path: config.json
+        size_bytes: 795
+        sha256: "13dcd6c31d9fec9d1d8e158702072f62d7fa7d312a64b9fe057bec9a08cfe41a"
+      - path: model.safetensors
+        size_bytes: 2271071852
+        sha256: "d9e3e081faff1eefb84019509b2f5558fd74c1a05a2c7db22f74174fcedb5286"
+
+  - id: paddleocr_cache
+    purpose: Local PaddleOCR PP-OCRv6 + PP-StructureV3 cache for scanned PDFs and tables
+    kind: paddle_cache
+    runtime: paddleocr
+    version: "paddleocr-3.8.0"
+    local_path: paddleocr
+    approx_size_mb: 1871.9
+    source: "https://github.com/PaddlePaddle/PaddleOCR"
+    licence: Apache-2.0
+    redistributable: true
+    offline_export: true
+    required: false
+    hardware: "CPU only inside isolated .venv-paddle (enable_mkldnn=False)"
+    required_dirs:
+      - official_models/PP-OCRv6_medium_det
+      - official_models/PP-OCRv6_medium_rec
+    notes: >
+      Populated by PaddleX into <models_dir>/paddleocr/official_models during provisioning.
+      For air-gapped machines, export and import this directory via
+      `scripts/artifacts.py export-bundle` / `import-bundle`.

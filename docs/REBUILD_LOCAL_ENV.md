@@ -1,110 +1,137 @@
 # Rebuild the local environment after clone
 
-This repository holds every project file: source code, tests, configs, docs, images,
-catalogue data, migrations, benchmark results and the model registry. It does not hold
-the local runtime files, because they are too big for GitHub.
+This repository tracks only lightweight source code, tests, configs, docs, static assets,
+catalogue definitions, migrations, benchmark results, lockfiles, and model manifests
+(~13 MB working tree). Heavyweight virtual environments, build outputs, local user data,
+and AI model weights stay outside Git and are provisioned independently.
 
-GitHub blocks any file over 100 MB, and the free large-file storage is only 1 GB.
-The local folder is about 15 GB and has 21 files over 100 MB. So these files stay on
-your machine only:
+For the full audit, Docker evaluation, and cleanup commands, see
+[`REPOSITORY_OPTIMIZATION.md`](REPOSITORY_OPTIMIZATION.md). For branching with a shared
+model cache, see [`BRANCH_COLLABORATION.md`](BRANCH_COLLABORATION.md).
 
-| Not in GitHub | Size | Why | How to get it back |
-|---|---|---|---|
-| `.venv/` | 5.1 GB | Local Python environment with CUDA libraries | Run `scripts/setup.ps1` or `scripts/setup.sh` |
-| `.venv-paddle/` | 1.2 GB | Separate Python environment for PaddleOCR | See step 3 below |
-| `models/` weights | 7.7 GB | Downloaded AI model weights | Run the fetch scripts in step 4 |
-| `apps/web/node_modules/` | 430 MB | Frontend packages | `cd apps/web && npm install` |
-| `apps/web/.next/` | 192 MB | Frontend build output | `cd apps/web && npm run build` |
-| `data/` (override) | 6 MB | Optional local override dir; default runtime DB is outside the repo (see step 1) | Created by the database migration |
-| `.pytest_cache/`, `.ruff_cache/`, `__pycache__/` | small | Tool caches | Created when you run tests |
-| `.run/` | empty | Local process files | Created when the app starts |
-| Ollama models | about 2.8 GB | Stored in the Ollama app, not in this folder | `ollama pull` in step 5 |
+| Not in Git | Observed Size | Why | How to restore |
+|---|---:|---|---|
+| `.venv/` | ~5.1 GB | Local Python 3.12 env with CUDA PyTorch | `scripts/setup.ps1` / `scripts/setup.sh` |
+| `.venv-paddle/` | ~1.1 GB | Isolated PaddleOCR env (conflicting pins) | `setup.ps1 -WithOcr` (see step 3) |
+| `models/` weights (`whisper`, `diarization`, `tts`, `vision`, `rerank`, `paddleocr`) | ~8.7 GB | Downloaded AI model weights | `scripts/artifacts.py fetch` (step 4) |
+| `apps/web/node_modules/` | ~456 MB | Frontend packages | `npm ci` (run automatically by `setup`) |
+| `apps/web/.next/` | ~507 MB | Frontend production build output | `cd apps/web && npm run build` |
+| `data/` (override) | ~6 MB | Optional local override dir; default DB lives outside repo | Created by Alembic migration |
+| `.pytest_cache/`, `.ruff_cache/`, `__pycache__/`, `.run/` | small | Tool caches and PID/stamp files | Created automatically |
+| Ollama models | ~2.8 GB required | Stored by Ollama outside the repo | `ollama pull` (step 5) |
 
-## Quick all-in-one rebuild (Windows 11)
-
-To restore all Python environments, Node packages, media/PDF/DOCX libraries, local Hugging Face weights, and Ollama models in one command:
+## Quick all-in-one setup (Windows 11 / Linux / macOS)
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\rebuild_full.ps1
+# Windows PowerShell — GPU (CUDA 12.8)
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup.ps1 -WithMedia -WithOcr -WithModels
+
+# Windows PowerShell — CPU only
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup.ps1 -WithMedia -WithOcr -WithModels -CpuOnly
+
+# Reuse one shared model cache across multiple clones/branches
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup.ps1 -WithMedia -WithOcr -WithModels -ModelsDir D:\DynamismModels
+
+# Air-gapped install from a pre-built offline bundle
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup.ps1 -Offline -OfflineBundle D:\dynamism-offline-v1
 ```
 
-(Pass `-CpuOnly` on machines without an NVIDIA GPU.)
+`.\scripts\rebuild_full.ps1` forwards directly to `setup.ps1 -WithMedia -WithOcr -WithModels`.
+
+Linux, macOS, or Git Bash:
+
+```bash
+./scripts/setup.sh --with-media --with-ocr --with-models
+```
 
 ## 1. Base setup (Python + frontend + database)
 
-Needs Python 3.12+, Node.js 20+ and git.
+Requires **Python 3.12.x** (`>=3.12,<3.13`), **Node.js 20+**, and **Git**.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup.ps1
 ```
 
-Git Bash, Linux or macOS:
+This creates `.venv`, installs `apps/api/requirements-dev.txt` with
+`apps/api/constraints-py312.txt`, runs `npm ci` in `apps/web` when `package-lock.json`
+is present, copies `.env.example` to `.env` (never overwriting an existing `.env`), and
+runs Alembic migrations. Re-running is idempotent via `.run/deps.stamp`.
 
-```bash
-./scripts/setup.sh
+Default database locations (override with `DYNAMISM_DATA_DIR` or `DYNAMISM_DATABASE_URL`):
+- Windows: `%LOCALAPPDATA%\Dynamism\dynamism.db`
+- Linux: `~/.local/share/dynamism/dynamism.db`
+- macOS: `~/Library/Application Support/Dynamism/dynamism.db`
+
+## 2. Media, vision, audio and video packages
+
+```powershell
+# GPU build of PyTorch (CUDA 12.8):
+.\.venv\Scripts\python.exe -m pip install --index-url https://download.pytorch.org/whl/cu128 torch==2.11.0
+# Or CPU-only PyTorch:
+.\.venv\Scripts\python.exe -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.11.0
+# Constrained media/document/ASR/TTS/transformers dependencies:
+.\.venv\Scripts\python.exe -m pip install -r apps/api/requirements-media.txt -c apps/api/constraints-py312.txt
 ```
 
-This creates `.venv`, installs `apps/api/requirements-dev.txt`, runs `npm install` in
-`apps/web`, copies `.env.example` to `.env` and runs the database migrations. By default,
-migrations create the database at `%LOCALAPPDATA%\Dynamism\dynamism.db` on Windows,
-`~/.local/share/dynamism/dynamism.db` on Linux, and
-`~/Library/Application Support/Dynamism/dynamism.db` on macOS (override with
-`DYNAMISM_DATA_DIR` or `DYNAMISM_DATABASE_URL`).
+## 3. Isolated PaddleOCR environment (`.venv-paddle`)
 
-## 2. Media, vision and speech packages
-
-```bash
-.venv/Scripts/python.exe -m pip install -r apps/api/requirements-media.txt
-# GPU build of PyTorch (NVIDIA card, 8 GB or more):
-.venv/Scripts/python.exe -m pip install --index-url https://download.pytorch.org/whl/cu128 torch
-# No CUDA card:
-.venv/Scripts/python.exe -m pip install --index-url https://download.pytorch.org/whl/cpu torch
-```
-
-## 3. PaddleOCR environment (`.venv-paddle`)
-
-```bash
+```powershell
 python -m venv .venv-paddle
-.venv-paddle/Scripts/python.exe -m pip install paddleocr==3.8.0 paddlepaddle==3.3.1 "paddlex[ocr]==3.8.0" tokenizers==0.21.4
+.\.venv-paddle\Scripts\python.exe -m pip install -r apps/api/requirements-ocr.txt -c apps/api/constraints-paddle-py312.txt
 ```
 
-The OCR and layout weights (about 1.9 GB) go to `models/paddleocr` on the first run.
-The gateway sets `PADDLE_PDX_CACHE_HOME=<repo>/models/paddleocr` for the worker.
+OCR and layout weights (~1.9 GB) are cached under `<DYNAMISM_MODELS_DIR>/paddleocr`
+(default `models/paddleocr`) on first health check while online.
 
-## 4. Model weights
+## 4. Model weights (centralized manifest)
 
-```bash
-.venv/Scripts/python.exe scripts/fetch_asr_model.py            # Whisper tiny.en, 75 MB
-.venv/Scripts/python.exe scripts/fetch_diarization_models.py   # speaker models, 36 MB
-.venv/Scripts/python.exe scripts/fetch_vision_model.py         # Moondream 2, 3.6 GB
+All local models (Whisper, Diarization, Kokoro English TTS, Indic Tiny Hindi/Tamil TTS,
+Moondream 2 VLM, BGE Reranker v2 M3, PaddleOCR cache, and Ollama tag checks) are listed
+in `models/artifacts.yaml` and managed by `scripts/artifacts.py`:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\artifacts.py status
+.\.venv\Scripts\python.exe scripts\artifacts.py fetch            # Provisions missing/invalid only
+.\.venv\Scripts\python.exe scripts\artifacts.py verify           # Full SHA-256 verification
+.\.venv\Scripts\python.exe scripts\artifacts.py fetch --offline  # Fails clearly instead of downloading
 ```
 
-Reranker (`BAAI/bge-reranker-v2-m3`, about 2.2 GB) goes to
-`models/rerank/bge-reranker-v2-m3`. It is loaded from local files only:
-
-```bash
-.venv/Scripts/python.exe -m pip install huggingface_hub
-.venv/Scripts/python.exe -c "from huggingface_hub import snapshot_download; snapshot_download('BAAI/bge-reranker-v2-m3', local_dir='models/rerank/bge-reranker-v2-m3')"
-```
+Individual fetch helpers (`scripts/fetch_asr_model.py`, `scripts/fetch_diarization_models.py`,
+`scripts/fetch_tts_model.py`, `scripts/fetch_vision_model.py`) also honor `DYNAMISM_MODELS_DIR`.
 
 ## 5. Local chat and embedding models (Ollama)
 
 Install Ollama from https://ollama.com, then:
 
-```bash
+```powershell
 ollama pull qwen3:4b-instruct-2507-q4_K_M
 ollama pull nomic-embed-text
 ```
 
-The full model list and sources are in `models/registry.yaml` and
-`DYNAMISM_MODEL_INSTALLATION_REPORT.md`.
+Full registry details live in `models/registry.yaml` and `models/artifacts.yaml`.
 
-## 6. Start and check
+## 6. Offline distribution bundle (outside Git)
 
 ```powershell
-.\scripts\start-prod.ps1 # Gateway (:8100), API (:8000), worker, web (:3000), DYNAMISM_REQUIRE_AUTH=true
-.\scripts\dev.ps1        # API (:8000), worker, web (:3000) only — does NOT start gateway (:8100)
-.\scripts\test.ps1       # Python lint and tests (>=60% coverage), frontend typecheck, tests and build
+.\scripts\build_offline_bundle.ps1 -OutDir ..\dynamism-offline-v1 -WithWheelhouse
+# Add -DryRun to preview contents and total size first.
 ```
 
-Git Bash: `./scripts/dev.sh` and `./scripts/test.sh`.
+Import on an air-gapped machine:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\artifacts.py import-bundle --from D:\dynamism-offline-v1
+```
+
+## 7. Incremental updates, start, and check
+
+```powershell
+.\scripts\update.ps1 -CheckOnly   # Read-only branch, manifest & model report
+.\scripts\update.ps1              # Safe ff-only pull + changed deps + migration + check
+.\scripts\start-prod.ps1          # Gateway (:8100), API (:8000), worker, web (:3000), DYNAMISM_REQUIRE_AUTH=true
+.\scripts\dev.ps1                 # API (:8000), worker, web (:3000) only — does NOT start gateway (:8100)
+.\scripts\test.ps1                # Python lint & tests (>=60% coverage), frontend typecheck, tests & build
+```
+
+Linux / macOS / Git Bash equivalents: `./scripts/update.sh`, `./scripts/start-prod.sh`,
+`./scripts/dev.sh`, and `./scripts/test.sh`.

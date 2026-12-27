@@ -28,7 +28,7 @@ A secret is never logged and never committed. `.env` is gitignored.
 | `DYNAMISM_GATEWAY_TOKEN` | unset | **yes** | Bearer token sent to the gateway. |
 | `DYNAMISM_GATEWAY_TIMEOUT_SECONDS` | `5.0` | no | Health and request timeout to the gateway. |
 | `DYNAMISM_ASSISTANT_PROVIDER` | `router` | no | `router` uses the local Model Gateway; `mock` is the labelled deterministic test provider. |
-| `DYNAMISM_INFERENCE_TIMEOUT_SECONDS` | `180.0` | no | Timeout for local model inference calls. |
+| `DYNAMISM_INFERENCE_TIMEOUT_SECONDS` | `420.0` | no | Timeout for local model inference calls. |
 | `DYNAMISM_REPO_ROOT` | auto-detected | no | Where `catalog/`, `agents/`, `skills/`, and `models/` live. Set by launch scripts. |
 
 ### Understanding limits (Phase 04 / Phase-2)
@@ -52,7 +52,8 @@ purpose, and the files are gitignored.
 
 | Variable | Default | Secret | Meaning |
 |---|---|---|---|
-| `DYNAMISM_MODELS_DIR` | `<repo>/models` | no | Base directory for local model weights scanned by the Model Gateway. |
+| `DYNAMISM_MODELS_DIR` | `<repo>/models` | no | Base directory for all local model weights (Transformers, Whisper, Diarization, TTS, Vision, Reranker, and PaddleOCR). Point to a shared folder to reuse models across Git branches/worktrees. |
+| `DYNAMISM_OFFLINE_MODE` | `false` | no | When `true`, `scripts/artifacts.py fetch` and runtime adapters (e.g., PaddleOCR) refuse any network download attempt and fail clearly if local models are missing. |
 | `DYNAMISM_TRANSFORMERS_DEVICE` | `auto` | no | `auto`, `cuda`, or `cpu` for local Hugging Face Transformers adapters. |
 | `DYNAMISM_ASR_MODEL_DIR` | `models/whisper/tiny.en` | no | Local Whisper directory. Fetch with `scripts/fetch_asr_model.py`. |
 | `DYNAMISM_ASR_DEVICE` | `cpu` | no | `cpu` or `cuda` for CTranslate2. |
@@ -90,7 +91,7 @@ Default data root and SQLite database path:
 | `DYNAMISM_ORCHESTRATOR_PLANNER` | `auto` | no | `auto` allows a validated model plan proposal with deterministic fallback; `deterministic` uses keyword rules only. |
 | `DYNAMISM_ORCHESTRATOR_MAX_PARALLEL_TASKS` | `2` | no | Maximum independent tasks that run at the same time per workflow (1–900). |
 | `DYNAMISM_ORCHESTRATOR_MAX_TASKS` | `8` | no | Maximum tasks in one workflow plan. |
-| `DYNAMISM_ORCHESTRATOR_TASK_TIMEOUT_SECONDS` | `180` | no | Per-task wall-clock timeout. |
+| `DYNAMISM_ORCHESTRATOR_TASK_TIMEOUT_SECONDS` | `600` | no | Per-task wall-clock timeout. |
 | `DYNAMISM_ORCHESTRATOR_MAX_TASK_ATTEMPTS` | `2` | no | Maximum attempts for a retryable task failure. |
 | `DYNAMISM_ORCHESTRATOR_APPROVAL_MODEL_TASKS` | `3` | no | Number of model-using tasks that triggers required plan approval. |
 
