@@ -62,10 +62,25 @@ Then add `DYNAMISM_MODELS_DIR=D:\DynamismModels` to your local `.env` (gitignore
 .\.venv\Scripts\python.exe scripts\artifacts.py verify           # Full SHA-256 verification
 ```
 
-## 4. Launch Offline Runtime
+## 4. Enable Continuous Workspace Sync (Optional, Recommended for Teams)
+
+Keep this same local folder in Antigravity and receive safe, conflict-free commits from `main` automatically every 60 seconds (runs as an independent OS background process — no VS Code dependency):
 
 ```powershell
-# Full stack: Model Gateway (:8100), API (:8000), Worker, Web (:3000)
+.\scripts\update.ps1 -Start -AutoIntegrate   # Start safe auto-sync (clean tree + conflict-free only)
+.\scripts\update.ps1 -Status                 # Check status, divergence, and reload/restart guidance
+.\scripts\update.ps1 -Pause                  # Pause during intensive editing / AI-agent tasks
+.\scripts\update.ps1 -Resume                 # Resume sync
+.\scripts\update.ps1 -Stop                   # Stop background watcher
+```
+
+## 5. Launch Offline Runtime
+
+```powershell
+# Development stack with hot reload + persistent Model Gateway (:8100 kept alive across reloads)
+.\scripts\dev.ps1
+
+# Full production-mode local stack: Model Gateway (:8100), API (:8000), Worker, Web (:3000)
 .\scripts\start-prod.ps1
 
 # Health check
@@ -74,15 +89,16 @@ Then add `DYNAMISM_MODELS_DIR=D:\DynamismModels` to your local `.env` (gitignore
 
 Set `DYNAMISM_OFFLINE_MODE=true` in `.env` after provisioning to guarantee strict offline behavior (refuses any fallback download attempt if a model cache is missing).
 
-## 5. Daily Incremental Updates
+## 6. Daily Incremental Updates
 
 ```powershell
-.\scripts\update.ps1 -CheckOnly   # Read-only status report
-.\scripts\update.ps1              # Safe ff-only pull + changed deps + DB migration + check
-.\scripts\update.ps1 -SkipPull    # Re-check deps/DB/models without touching Git
+.\scripts\update.ps1 -CheckOnly      # Read-only status report
+.\scripts\update.ps1                 # Safe ff-only pull + changed deps + DB migration + check
+.\scripts\update.ps1 -IntegrateMain  # Conflict-preflighted merge of main into your feature branch
+.\scripts\update.ps1 -SkipPull       # Re-check deps/DB/models without touching Git
 ```
 
-`update.ps1` / `update.sh` refuse to pull when you have uncommitted changes, never stash or discard your work, never reset history, and skip `pip`/`npm` completely when dependency manifests are unchanged.
+`update.ps1` / `update.sh` refuse to pull/merge over uncommitted changes or active rebases/merges, never stash or discard your work, never reset history, pause gracefully offline, and skip `pip`/`npm` completely when dependency manifests are unchanged.
 
 ## 6. Local Data & Secrets
 

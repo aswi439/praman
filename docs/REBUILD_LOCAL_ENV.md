@@ -126,11 +126,11 @@ Import on an air-gapped machine:
 ## 7. Incremental updates, start, and check
 
 ```powershell
-.\scripts\update.ps1 -CheckOnly   # Read-only branch, manifest & model report
-.\scripts\update.ps1              # Safe ff-only pull + changed deps + migration + check
-.\scripts\start-prod.ps1          # Gateway (:8100), API (:8000), worker, web (:3000), DYNAMISM_REQUIRE_AUTH=true
-.\scripts\dev.ps1                 # API (:8000), worker, web (:3000) only — does NOT start gateway (:8100)
-.\scripts\test.ps1                # Python lint & tests (>=60% coverage), frontend typecheck, tests & build
+.\scripts\update.ps1 -CheckOnly            # Read-only branch, manifest & model report
+.\scripts\update.ps1 -Start -AutoIntegrate # Background 60s safe sync (independent of VS Code/chat)
+.\scripts\start-prod.ps1                   # Gateway (:8100), API (:8000), worker, web (:3000), DYNAMISM_REQUIRE_AUTH=true
+.\scripts\dev.ps1                          # Persistent Gateway (:8100) + API (--reload) + worker + web (HMR)
+.\scripts\test.ps1                         # Python lint & tests (>=60% coverage), frontend typecheck, tests & build
 ```
 
 Linux / macOS / Git Bash equivalents: `./scripts/update.sh`, `./scripts/start-prod.sh`,

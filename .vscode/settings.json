@@ -1,0 +1,35 @@
+{
+  "git.autofetch": true,
+  "git.autofetchPeriod": 60,
+  "git.pruneOnFetch": true,
+  "git.fetchOnPull": true,
+  "git.confirmSync": true,
+  "git.enableSmartCommit": false,
+  "git.autoStash": false,
+  "git.suggestSmartCommit": false,
+  "files.watcherExclude": {
+    "**/.git/objects/**": true,
+    "**/.git/subtree-cache/**": true,
+    "**/.venv/**": true,
+    "**/.venv-paddle/**": true,
+    "**/node_modules/**": true,
+    "**/.next/**": true,
+    "**/models/**": true,
+    "**/data/**": true,
+    "**/.run/**": true,
+    "**/dist-offline/**": true,
+    "**/__pycache__/**": true,
+    "**/.pytest_cache/**": true,
+    "**/.ruff_cache/**": true
+  },
+  "search.exclude": {
+    "**/.venv": true,
+    "**/.venv-paddle": true,
+    "**/node_modules": true,
+    "**/.next": true,
+    "**/models": true,
+    "**/data": true,
+    "**/.run": true,
+    "**/dist-offline": true
+  }
+}

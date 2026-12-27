@@ -145,19 +145,21 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup.ps1 -WithMed
    .\.venv\Scripts\python.exe scripts\artifacts.py verify         # Full SHA-256 verification
    ```
    Air-gapped machines can build and import an offline bundle outside Git with `.\scripts\build_offline_bundle.ps1 -OutDir ..\dynamism-offline-v1` and `.\scripts\setup.ps1 -Offline -OfflineBundle ..\dynamism-offline-v1`.
-3. **Daily team updates** (refuses to pull over uncommitted changes; uses `--ff-only`; installs only changed dependency groups; runs safe migrations):
+3. **Daily team updates & continuous workspace sync** (workspace-independent OS watcher; no VS Code dependency; refuses to merge over uncommitted changes or conflicts):
    ```powershell
-   .\scripts\update.ps1 -CheckOnly   # Read-only check
-   .\scripts\update.ps1              # Pull + incremental update + model verification
+   .\scripts\update.ps1 -Start -AutoIntegrate   # Background 60s safe sync (clean tree + conflict-free only)
+   .\scripts\update.ps1 -Status                 # Check live sync status, divergence & reload guidance
+   .\scripts\update.ps1 -IntegrateMain          # Manual conflict-preflighted merge of main into feature branch
+   .\scripts\update.ps1 -CheckOnly              # Read-only check
    ```
 4. **Start offline runtime services** (set `DYNAMISM_OFFLINE_MODE=true` in `.env` after provisioning to block any fallback download):
-   - **Full stack (`start-prod.ps1`)** — starts **Model Gateway (`:8100`)**, API (`:8000`), Worker, and Web (`:3000`), defaulting `DYNAMISM_REQUIRE_AUTH=true`:
-     ```powershell
-     .\scripts\start-prod.ps1
-     ```
-   - **Development hot-reload (`dev.ps1`)** — starts **API (`:8000`), Worker, and Web (`:3000`) only** (**does NOT start the Model Gateway on `:8100`**; start `python -m services.model_gateway.app` separately if local model routing is needed):
+   - **Development hot-reload (`dev.ps1`)** — starts/reuses persistent **Model Gateway (`:8100`)** independently (kept alive across reloads), **API (`:8000`, `uvicorn --reload`)**, Worker, and **Web (`:3000`, Next.js HMR)**:
      ```powershell
      .\scripts\dev.ps1
+     ```
+   - **Full local production stack (`start-prod.ps1`)** — starts **Model Gateway (`:8100`)**, API (`:8000`), Worker, and Web (`:3000`), defaulting `DYNAMISM_REQUIRE_AUTH=true`:
+     ```powershell
+     .\scripts\start-prod.ps1
      ```
 
 See [`docs/REBUILD_LOCAL_ENV.md`](docs/REBUILD_LOCAL_ENV.md), [`docs/BRANCH_COLLABORATION.md`](docs/BRANCH_COLLABORATION.md), and [`docs/REPOSITORY_OPTIMIZATION.md`](docs/REPOSITORY_OPTIMIZATION.md) for manual steps, shared-cache branching, and cleanup commands.

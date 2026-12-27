@@ -1,0 +1,9 @@
+# Repository maintainer ownership for PR review routing.
+# Effective when branch protection / "Require review from Code Owners" is enabled on GitHub.
+* @aswi439
+/models/artifacts.yaml @aswi439
+/models/registry.yaml @aswi439
+/database/migrations/ @aswi439
+/apps/api/requirements*.txt @aswi439
+/apps/api/constraints*.txt @aswi439
+/scripts/ @aswi439
