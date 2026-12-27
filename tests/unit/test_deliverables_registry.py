@@ -31,11 +31,11 @@ def _definition(registry, deliverable_id: str):
 
 # --------------------------------------------------------------------------- catalogue
 def test_catalogue_has_170_valid_definitions_and_no_load_errors(registry) -> None:
-    assert len(registry.all()) == 170
+    assert len(registry.all()) == 172
     assert registry.load_errors == []
-    assert registry.counts()["total"] == 170
+    assert registry.counts()["total"] == 172
     ids = [item.definition.id for item in registry.all()]
-    assert len(set(ids)) == 170
+    assert len(set(ids)) == 172
     families = {item.definition.family for item in registry.all()}
     assert families == set(FAMILIES)
     assert all(item.definition.version == "1.0.0" for item in registry.all())
@@ -61,11 +61,21 @@ def test_capability_states_are_computed_and_not_inflated(registry) -> None:
             assert item.capability_state in {"DEFINED", "BLOCKED"}
             assert item.selectable is False
     blocked = [item for item in registry.all() if item.capability_state == "BLOCKED"]
-    assert len(blocked) >= 10
-    # Audio/video deliverables that require real media rendering stay blocked.
-    assert registry.get("aud.tts_narration").capability_state == "BLOCKED"
-    assert registry.get("vid.explainer_video").capability_state == "BLOCKED"
-    assert "deferred" in registry.get("aud.tts_narration").blocked_reason
+    assert len(blocked) == 0
+    # Local audio output is operational now; video still needs a video encoder.
+    narration = registry.get("aud.tts_narration")
+    assert narration.capability_state == "PRODUCTION_READY"
+    assert narration.selectable is True
+    # Video renderer is operational now and the catalog entry is active.
+    assert registry.get("vid.explainer_video").capability_state == "PRODUCTION_READY"
+    # Interactive mind map is an active HTML deliverable.
+    mind_map = registry.get("vis.mind_map")
+    assert mind_map is not None and mind_map.capability_state == "PRODUCTION_READY"
+    assert mind_map.selectable is True
+    # Interactive flashcards is an active HTML deliverable.
+    flashcards = registry.get("vis.flashcards")
+    assert flashcards is not None and flashcards.capability_state == "PRODUCTION_READY"
+    assert flashcards.selectable is True
     # Active script-only audio deliverables are operational.
     assert registry.get("aud.narration_script").capability_state == "PRODUCTION_READY"
 
@@ -101,7 +111,7 @@ def test_natural_language_resolution_and_blocked_explanation(registry) -> None:
     ids = [item.definition.id for item in registry.resolve_from_text("Generate the writ.technical_report now.")]
     assert "writ.technical_report" in ids
     blocked = registry.resolve_from_text("Generate a podcast audio file and an MP4 explainer video.")
-    assert any(item.capability_state == "BLOCKED" for item in blocked)
+    assert all(item.capability_state == "PRODUCTION_READY" for item in blocked)
     assert registry.resolve_from_text("") == []
 
 
@@ -248,11 +258,10 @@ def test_content_validation_flags_duplicates_and_bad_tables(registry) -> None:
 def test_renderer_registry_metadata_and_states() -> None:
     operational = [item for item in RENDERERS.list() if item["status"] == "OPERATIONAL"]
     deferred = [item for item in RENDERERS.list() if item["status"] != "OPERATIONAL"]
-    assert len(operational) == 19
-    assert {fmt for item in operational for fmt in item["formats"]} >= {"md", "html", "txt", "json", "yaml", "csv", "xlsx", "xml", "pdf", "docx", "pptx", "svg", "png", "jpg", "srt", "vtt", "zip", "stix", "sql", "ipynb", "py", "sh"}
-    assert deferred
+    assert len(operational) == 21
+    assert {fmt for item in operational for fmt in item["formats"]} >= {"md", "html", "txt", "json", "yaml", "csv", "xlsx", "xml", "pdf", "docx", "pptx", "svg", "png", "jpg", "srt", "vtt", "zip", "stix", "sql", "ipynb", "py", "sh", "wav", "mp3"}
+    assert not deferred
     assert all(item["version"] and item["validation_method"] for item in operational)
     assert RENDERERS.for_format("md") is not None
-    assert RENDERERS.for_format("mp4") is None  # declared renderer is not operational
+    assert RENDERERS.for_format("mp4") is not None
     assert RENDERERS.for_format("unknown") is None
-    assert RENDERERS.info("renderer.mp4").status == "DEFERRED_PHASE_11"

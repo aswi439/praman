@@ -46,6 +46,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const lastAppliedTextMap = useRef(new WeakMap<Text, string>());
   const originalAttrMap = useRef(new WeakMap<Element, Partial<Record<TranslatableAttr, string>>>());
   const lastAppliedAttrMap = useRef(new WeakMap<Element, Partial<Record<TranslatableAttr, string>>>());
+  const hasTranslatedRef = useRef(false);
 
   // Hydrate locale preference on mount after initial render to avoid SSR hydration mismatch.
   useEffect(() => {
@@ -158,6 +159,17 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     if (typeof document === "undefined") return;
     document.documentElement.lang = locale;
 
+    if (locale === "en") {
+      // Restore previously translated nodes once when switching back from HI/TE -> EN,
+      // and avoid attaching a page-wide MutationObserver during normal English usage.
+      if (hasTranslatedRef.current && document.body) {
+        processSubtree(document.body, "en");
+        hasTranslatedRef.current = false;
+      }
+      return;
+    }
+
+    hasTranslatedRef.current = true;
     if (document.body) {
       processSubtree(document.body, locale);
     }

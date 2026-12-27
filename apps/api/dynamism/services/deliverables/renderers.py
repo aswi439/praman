@@ -242,6 +242,14 @@ class HtmlRenderer(MarkdownRenderer):
         from .summaries import content_has_non_latin, is_email_letter, is_summary_deliverable, render_summary_html
 
         def_id = (options or {}).get("definition_id") or content.get("definition_id")
+        if str(def_id or content.get("definition_id") or "").strip().lower() == "vis.mind_map":
+            from .mindmap import render_mindmap_html
+
+            return render_mindmap_html(content, options=options).encode("utf-8")
+        if str(def_id or content.get("definition_id") or "").strip().lower() == "vis.flashcards":
+            from .flashcards import render_flashcards_html
+
+            return render_flashcards_html(content, options=options).encode("utf-8")
         if is_summary_deliverable(def_id, options) or is_email_letter(def_id, options) or content_has_non_latin(content):
             return render_summary_html(content, options=options).encode("utf-8")
 
@@ -323,6 +331,14 @@ class HtmlRenderer(MarkdownRenderer):
         return "\n".join(parts).encode("utf-8")
 
     def validate(self, data: bytes, content: dict[str, Any]) -> ValidationResult:
+        if str(content.get("definition_id") or "").strip().lower() == "vis.mind_map":
+            from .mindmap import validate_mindmap_html
+
+            return validate_mindmap_html(data, content)
+        if str(content.get("definition_id") or "").strip().lower() == "vis.flashcards":
+            from .flashcards import validate_flashcards_html
+
+            return validate_flashcards_html(data, content)
         text = data.decode("utf-8")
         unescaped = html.unescape(text)
         missing = []
@@ -1088,6 +1104,278 @@ class RendererInfo:
         }
 
 
+class AudioRenderer:
+    """Local text-to-speech audio deliverable (WAV or MP3).
+
+    This renderer is the documented exception to "renderers never call a model": audio
+    output is speech synthesis, so it calls the local speech service. It still reads no
+    database and writes nothing except its own bytes, and it validates its own output
+    by reopening the file.
+    """
+
+    id = "renderer.wav_mp3"
+    formats = ("wav", "mp3")
+    version = RENDERER_VERSION
+    dependencies = ("Kokoro-82M (sherpa-onnx, English)", "Indic Tiny TTS (onnxruntime, Hindi and Tamil)", "FFmpeg (MP3)")
+    limitations = (
+        "Speech is synthesized locally from the validated deliverable content. "
+        "Story narrates the full content; Summary is trimmed to the chosen length. "
+        "MP3 needs ffmpeg on PATH."
+    )
+
+    def render(self, content: dict[str, Any], *, options: dict[str, Any] | None = None) -> bytes:
+        from ..speech import service as speech_service
+        from ..speech.rewrite import rewrite_for_audio
+        from .audio_script import build_script
+
+        opts = options or {}
+        fmt = str(opts.get("format") or "wav").strip().lower()
+        style = str(opts.get("audio_style") or "summary").strip().lower()
+        length = str(opts.get("audio_length") or "short").strip().lower()
+        voice = str(opts.get("audio_voice") or "female").strip().lower()
+        language = str(opts.get("audio_language") or "en").strip().lower()
+        script = build_script(
+            content,
+            style=style,
+            length=length,
+            language=language,
+            rewriter=rewrite_for_audio,
+        )
+        return speech_service.synthesize(script, language=language, voice=voice, out_format=fmt)
+
+    def validate(self, data: bytes, content: dict[str, Any]) -> ValidationResult:
+        import shutil
+        import subprocess
+        import wave
+
+        from .audio_script import LENGTH_BANDS
+
+        payload = data or b""
+        head = payload[:4]
+        is_wav = head[:4] == b"RIFF"
+        is_mp3 = payload[:3] == b"ID3" or (len(payload) > 1 and payload[0] == 0xFF and (payload[1] & 0xE0) == 0xE0)
+        details: dict[str, Any] = {"bytes": len(payload)}
+        if is_wav:
+            try:
+                with wave.open(io.BytesIO(payload)) as handle:
+                    rate = handle.getframerate()
+                    channels = handle.getnchannels()
+                    duration = handle.getnframes() / float(rate or 1)
+            except Exception:  # noqa: BLE001 - an unreadable file is an invalid file
+                return ValidationResult(valid=False, method="wave reopen", details={**details, "error": "unreadable WAV"})
+            details.update({"format": "wav", "sample_rate": rate, "channels": channels, "duration_seconds": round(duration, 2)})
+            valid = duration >= 0.5 and channels == 1 and 16000 <= rate <= 48000
+        elif is_mp3:
+            duration = 0.0
+            probe = shutil.which("ffprobe")
+            if probe:
+                try:
+                    result = subprocess.run(  # noqa: S603 - fixed local binary
+                        [probe, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", "pipe:0"],
+                        input=payload,
+                        capture_output=True,
+                        timeout=60,
+                        check=False,
+                    )
+                    duration = float(result.stdout.decode("utf-8", errors="replace").strip() or 0)
+                except (ValueError, OSError, subprocess.SubprocessError):
+                    duration = 0.0
+            if duration <= 0:
+                # 64 kbps mono fallback estimate when ffprobe is not available.
+                duration = len(payload) * 8 / 64_000
+            details.update({"format": "mp3", "duration_seconds": round(duration, 2)})
+            valid = duration >= 0.5 and len(payload) > 500
+        else:
+            return ValidationResult(valid=False, method="audio header check", details={**details, "error": "not WAV or MP3"})
+
+        style = str(content.get("_audio_style") or "").strip().lower()
+        length = str(content.get("_audio_length") or "").strip().lower()
+        if style == "summary" and length in LENGTH_BANDS:
+            low, high = LENGTH_BANDS[length]
+            band_ok = low <= float(details.get("duration_seconds") or 0.0) <= high
+            details["length_band"] = {"target": length, "low_seconds": low, "high_seconds": high, "ok": band_ok}
+            if not band_ok:
+                details["warning"] = f"Summary audio duration is outside the {length} band."
+        return ValidationResult(
+            valid=valid,
+            method="reopen WAV (wave) or MP3 (ffprobe); format, channels, sample rate and duration",
+            details=details,
+        )
+
+
+
+class VideoRenderer:
+    """Local video renderer (MP4). Second documented renderer exception.
+
+    Calls the local speech service and ``ffmpeg`` inside the worker. Reads no
+    database and returns MP4 bytes.
+    """
+
+    id = "renderer.mp4"
+    formats = ("mp4",)
+    version = RENDERER_VERSION
+    dependencies = ("Pillow", "FFmpeg", "local speech models")
+    limitations = (
+        "Renders narrated slides to MP4 locally. Missing speech model or ffmpeg "
+        "raises a clear error."
+    )
+
+    def render(self, content: dict[str, Any], *, options: dict[str, Any] | None = None) -> bytes:
+        from ..video.encode import encode_mp4
+        from ..video.frames import FRAME_HEIGHT, FRAME_RATE, FRAME_WIDTH, scene_frames
+        from ..video.narration import synthesize_scenes
+        from .video_plan import build_scenes
+        from ..speech.rewrite import rewrite_for_audio
+
+        opts = options or {}
+        metadata = content.get("metadata") if isinstance(content.get("metadata"), dict) else {}
+        theme = str(opts.get("video_style") or metadata.get("video_style") or "editorial").strip().lower()
+        animation = str(opts.get("video_animation") or metadata.get("video_animation") or "calm").strip().lower()
+        length = str(opts.get("video_length") or metadata.get("video_length") or "short").strip().lower()
+        voice = str(opts.get("video_voice") or metadata.get("video_voice") or "female").strip().lower()
+        language = str(opts.get("video_language") or metadata.get("video_language") or "en").strip().lower()
+        video_format = str(opts.get("video_format") or metadata.get("video_format") or "explainer").strip().lower()
+        focus = str(opts.get("video_focus") or metadata.get("video_focus") or "auto").strip().lower()
+        focus_note = str(opts.get("video_focus_note") or metadata.get("video_focus_note") or "").strip()
+        if animation == "calm" and video_format == "cinematic":
+            animation = "cinematic"
+        elif animation == "calm" and theme in {"kawaii", "anime"}:
+            animation = "playful"
+
+        scenes = build_scenes(
+            content,
+            length=length,
+            language=language,
+            rewriter=rewrite_for_audio,
+            video_format=video_format,
+            focus=focus,
+            focus_note=focus_note,
+        )
+        if not scenes:
+            raise ValueError("The deliverable has no scenes to render.")
+        durations, wav = synthesize_scenes(scenes, language=language, voice=voice)
+
+        def frame_iter():
+            for index, (scene, duration) in enumerate(zip(scenes, durations)):
+                scene_duration = float(duration)
+                if index < len(scenes) - 1:
+                    scene_duration += 0.35
+                if scene_duration <= 0:
+                    scene_duration = 1.0 / FRAME_RATE
+                yield from scene_frames(
+                    scene,
+                    theme=theme,
+                    animation=animation,
+                    duration_seconds=scene_duration,
+                    fps=FRAME_RATE,
+                    font_language=language,
+                )
+
+        return encode_mp4(
+            frame_iter(),
+            wav,
+            width=FRAME_WIDTH,
+            height=FRAME_HEIGHT,
+            fps=FRAME_RATE,
+        )
+
+    def validate(self, data: bytes, content: dict[str, Any]) -> ValidationResult:
+        import json
+        import shutil
+        import subprocess
+
+        payload = data or b""
+        details: dict[str, Any] = {"bytes": len(payload)}
+        probe = shutil.which("ffprobe")
+        video_codec = None
+        audio_codec = None
+        width = 0
+        height = 0
+        fps = 0.0
+        duration = 0.0
+        if probe:
+            try:
+                result = subprocess.run(  # noqa: S603 - fixed local binary
+                    [
+                        probe,
+                        "-v",
+                        "error",
+                        "-show_entries",
+                        "stream=codec_type,codec_name,width,height,r_frame_rate",
+                        "-show_entries",
+                        "format=duration",
+                        "-of",
+                        "json",
+                        "pipe:0",
+                    ],
+                    input=payload,
+                    capture_output=True,
+                    timeout=60,
+                    check=False,
+                )
+                if result.returncode == 0:
+                    parsed = json.loads(result.stdout.decode("utf-8", errors="replace") or "{}")
+                    for stream in parsed.get("streams") or []:
+                        if stream.get("codec_type") == "video":
+                            video_codec = stream.get("codec_name")
+                            width = int(stream.get("width") or 0)
+                            height = int(stream.get("height") or 0)
+                            rate = str(stream.get("r_frame_rate") or "")
+                            if "/" in rate:
+                                num, den = rate.split("/", 1)
+                                try:
+                                    fps = float(num) / float(den or 1)
+                                except (TypeError, ValueError, ZeroDivisionError):
+                                    fps = 0.0
+                        elif stream.get("codec_type") == "audio":
+                            audio_codec = stream.get("codec_name")
+                    try:
+                        duration = float(parsed.get("format", {}).get("duration") or 0)
+                    except (TypeError, ValueError):
+                        duration = 0.0
+            except (OSError, subprocess.SubprocessError, ValueError, json.JSONDecodeError):
+                duration = 0.0
+        details.update(
+            {
+                "format": "mp4",
+                "video_codec": video_codec,
+                "audio_codec": audio_codec,
+                "width": width,
+                "height": height,
+                "fps": round(fps, 3),
+                "duration_seconds": round(duration, 2),
+            }
+        )
+        valid = (
+            video_codec == "h264"
+            and audio_codec == "aac"
+            and width == 1280
+            and height == 720
+            and abs(fps - 24.0) < 0.5
+            and duration > 0
+            and len(payload) > 0
+        )
+        from .video_plan import VIDEO_LENGTH_BANDS
+
+        length = str(content.get("_video_length") or "").strip().lower()
+        if length in VIDEO_LENGTH_BANDS:
+            low, high = VIDEO_LENGTH_BANDS[length]
+            band_ok = low <= float(duration) <= high
+            details["length_band"] = {
+                "target": length,
+                "low_seconds": low,
+                "high_seconds": high,
+                "ok": band_ok,
+            }
+            if not band_ok:
+                details["warning"] = f"Video duration is outside the {length} band."
+        return ValidationResult(
+            valid=valid,
+            method="ffprobe reopen; codecs, dimensions, fps and duration",
+            details=details,
+        )
+
+
 class RendererRegistry:
     """Central renderer registry. Only OPERATIONAL renderers may produce artefacts."""
 
@@ -1115,6 +1403,8 @@ class RendererRegistry:
             SqlRenderer(),
             NotebookRenderer(),
             CodeScriptRenderer(),
+            AudioRenderer(),
+            VideoRenderer(),
         ):
             self._renderers[renderer.id] = renderer
             for fmt in renderer.formats:
@@ -1127,21 +1417,6 @@ class RendererRegistry:
                 status="OPERATIONAL",
                 validation_method=f"{renderer.id}.validate (reopen and content check)",
                 limitations=renderer.limitations,
-            )
-        # Deferred: formats that require audio synthesis or video encoding. These need
-        # a local TTS model or FFmpeg, neither of which is installed on this machine.
-        for renderer_id, formats, dependencies, limitations in (
-            ("renderer.wav_mp3", ("wav", "mp3"), ("Piper", "FFmpeg"), "Audio synthesis is not available; no local TTS model is installed."),
-            ("renderer.mp4", ("mp4",), ("FFmpeg",), "Video encoding is not available; FFmpeg is not installed."),
-        ):
-            self._info[renderer_id] = RendererInfo(
-                id=renderer_id,
-                formats=formats,
-                version="0.0.0",
-                dependencies=dependencies,
-                status="DEFERRED_PHASE_11",
-                validation_method="not implemented",
-                limitations=limitations,
             )
 
     def get(self, renderer_id: str) -> Any | None:

@@ -1,0 +1,41 @@
+id: vis.mind_map
+name: "Mind Map"
+family: visual_communication
+category: visual
+version: 1.0.0
+status: active
+purpose: "Build an interactive concept tree from the source material: one central topic, key branches and concise child ideas that can be explored like a NotebookLM mind map."
+audiences: [GENERAL_PUBLIC, STUDENTS, TECHNICAL, MANAGEMENT, EXECUTIVES, RESEARCHERS, DOMAIN_EXPERTS]
+default_classification: INTERNAL
+required_inputs:
+  evidence_roles: [SOURCE]
+  min_sources: 1
+required_evidence:
+  facts_must_cite: true
+  min_supported_claim_ratio: 0.0
+workflow:
+  generator_agent: content.deliverable_generation
+  skills: [evidence.retrieval, deliverable.composition, citation.attach]
+  review_agents: [governance.evidence_review]
+  template: template.visual
+content_schema: schemas/deliverables/vis.mind_map.json
+sections:
+  - {id: map, title: "Mind Map", required: true}
+outputs:
+  formats: [html]
+  default: html
+  renderers:
+    html: renderer.html
+verification:
+  checks: [schema, required_sections, evidence_linkage, numbers_preserved, language]
+  fail_closed: [schema, required_sections]
+security:
+  max_classification: CONFIDENTIAL
+  forbid_categories: []
+review:
+  requires_human: true
+  approver_clearance: INTERNAL
+  stages: [single]
+tests:
+  - test_active_definitions_render_all_declared_formats
+  - test_definition_vis_mind_map_content_schema

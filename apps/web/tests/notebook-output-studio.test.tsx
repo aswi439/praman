@@ -52,6 +52,9 @@ const DELIVERABLES: DeliverableEntry[] = [
   makeEntry("int.interactive_report", "Interactive Report", "Interactive web", ["html", "zip"], "html"),
   makeEntry("writ.management_memo", "Management memo", "Written deliverables", ["pdf", "docx"], "pdf"),
   makeEntry("vis.social_card", "Social card", "Visual communication", ["png", "svg"], "png"),
+  makeEntry("aud.tts_narration", "Synthesised narration", "Audio", ["wav", "mp3"], "wav"),
+  makeEntry("vid.explainer_video", "Explainer video", "Video", ["mp4"], "mp4"),
+  makeEntry("vis.mind_map", "Mind Map", "Visual communication", ["html"], "html"),
 ];
 
 function OutputStudioHarness({ onContinue = vi.fn() }: { onContinue?: () => void }) {
@@ -66,6 +69,15 @@ function OutputStudioHarness({ onContinue = vi.fn() }: { onContinue?: () => void
   const [infographicLayout, setInfographicLayout] = useState("auto");
   const [summaryLayout, setSummaryLayout] = useState("auto");
   const [summaryLanguage, setSummaryLanguage] = useState("en");
+  const [audioStyle, setAudioStyle] = useState("summary");
+  const [audioLength, setAudioLength] = useState("short");
+  const [audioVoice, setAudioVoice] = useState("female");
+  const [audioLanguage, setAudioLanguage] = useState("en");
+  const [videoFormat, setVideoFormat] = useState("explainer");
+  const [videoStyle, setVideoStyle] = useState("auto");
+  const [videoAnimation, setVideoAnimation] = useState("calm");
+  const [videoFocus, setVideoFocus] = useState("auto");
+  const [videoFocusNote, setVideoFocusNote] = useState("");
 
   const toggleDeliverable = (entry: DeliverableEntry) => {
     setSelected((cur) => {
@@ -111,6 +123,10 @@ function OutputStudioHarness({ onContinue = vi.fn() }: { onContinue?: () => void
       infographicLayout={infographicLayout}
       summaryLayout={summaryLayout}
       summaryLanguage={summaryLanguage}
+      audioStyle={audioStyle}
+      audioLength={audioLength}
+      audioVoice={audioVoice}
+      audioLanguage={audioLanguage}
       sourceCount={2}
       promptGoal="Summarise the key insights"
       options={{
@@ -140,6 +156,20 @@ function OutputStudioHarness({ onContinue = vi.fn() }: { onContinue?: () => void
       onChangeInfographicLayout={setInfographicLayout}
       onChangeSummaryLayout={setSummaryLayout}
       onChangeSummaryLanguage={setSummaryLanguage}
+      onChangeAudioStyle={setAudioStyle}
+      onChangeAudioLength={setAudioLength}
+      onChangeAudioVoice={setAudioVoice}
+      onChangeAudioLanguage={setAudioLanguage}
+      videoFormat={videoFormat}
+      videoStyle={videoStyle}
+      videoAnimation={videoAnimation}
+      videoFocus={videoFocus}
+      videoFocusNote={videoFocusNote}
+      onChangeVideoFormat={setVideoFormat}
+      onChangeVideoStyle={setVideoStyle}
+      onChangeVideoAnimation={setVideoAnimation}
+      onChangeVideoFocus={setVideoFocus}
+      onChangeVideoFocusNote={setVideoFocusNote}
       onContinueToReview={onContinue}
     />
   );
@@ -153,7 +183,7 @@ describe("NotebookOutputStudio", () => {
     expect(screen.getByTestId("studio-tile-infographic")).toBeTruthy();
     expect(screen.getByTestId("studio-tile-reports")).toBeTruthy();
     expect(screen.getByText("Audio Overview")).toBeTruthy();
-    expect(screen.getAllByText("Soon").length).toBeGreaterThanOrEqual(5);
+    expect(screen.getAllByText("Soon").length).toBeGreaterThanOrEqual(4);
   });
 
   it("opens Customise Infographic modal, updates format and quick chips, and saves selection", async () => {
@@ -234,5 +264,61 @@ describe("NotebookOutputStudio", () => {
     fireEvent.click(within(postDialog).getByRole("button", { name: "Save option" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.getByText("Insta · Pill Guide · English")).toBeTruthy();
+  });
+
+  it("configures the video overview format, visual style, focus and length", async () => {
+    render(<OutputStudioHarness />);
+
+    fireEvent.click(screen.getByTestId("studio-tile-video"));
+    const dialog = screen.getByRole("dialog", { name: "Customise Video" });
+    expect(within(dialog).getByRole("button", { name: "Visual style Auto-select" })).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: /Explainer/ })).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Cinematic A rich/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Visual style Kawaii" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /Customised topic/ }));
+    fireEvent.change(within(dialog).getByLabelText("Customised topic"), {
+      target: { value: "Explain the aerosol chemistry in detail" },
+    });
+    fireEvent.change(within(dialog).getByLabelText("Video length"), { target: { value: "middle" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save option" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText(/Cinematic · Kawaii/)).toBeTruthy();
+  });
+
+  it("configures the interactive mind map depth and focus", async () => {
+    render(<OutputStudioHarness />);
+
+    fireEvent.click(screen.getByTestId("studio-tile-mind_map"));
+    const dialog = screen.getByRole("dialog", { name: "Customise Mind Map" });
+    expect(within(dialog).getByText("Interactive concept tree")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: /Detailed/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "+ Key Themes" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save option" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    expect(screen.getByText(/Interactive · Detailed/)).toBeTruthy();
+  });
+
+  it("configures audio narration with style, length, voice and language", async () => {
+    render(<OutputStudioHarness />);
+
+    fireEvent.click(screen.getByTestId("studio-tile-audio"));
+    const dialog = screen.getByRole("dialog", { name: "Customise Audio" });
+    expect(dialog).toBeTruthy();
+    expect(within(dialog).getByText("Audio narration")).toBeTruthy();
+
+    // Length is shown for Summary and hidden for Story.
+    expect(within(dialog).getByLabelText("Audio length")).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText("Audio length"), { target: { value: "middle" } });
+    fireEvent.change(within(dialog).getByLabelText("Voice"), { target: { value: "male" } });
+    fireEvent.change(within(dialog).getByLabelText("Audio language"), { target: { value: "hi" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Story \(full narration/ }));
+    expect(within(dialog).queryByLabelText("Audio length")).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save option" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    expect(screen.getByText(/Story · full narration/)).toBeTruthy();
+    expect(screen.getByText("Male")).toBeTruthy();
+    expect(screen.getByText("Hindi (हिन्दी)")).toBeTruthy();
   });
 });

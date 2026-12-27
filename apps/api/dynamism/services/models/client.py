@@ -46,14 +46,18 @@ class ModelGatewayClient:
             return {"Authorization": f"Bearer {self.settings.gateway_token}"}
         return {}
 
+    def _timeout(self, timeout: float | None = None) -> httpx.Timeout:
+        base = float(timeout or self.settings.gateway_timeout_seconds)
+        return httpx.Timeout(connect=min(3.0, base), read=max(30.0, base), write=base, pool=base)
+
     def _get(self, path: str, *, timeout: float | None = None) -> dict[str, Any]:
         # Local gateway is loopback-only; ignore host HTTP(S)_PROXY env vars.
-        with httpx.Client(timeout=timeout or self.settings.gateway_timeout_seconds, trust_env=False) as client:
+        with httpx.Client(timeout=self._timeout(timeout), trust_env=False) as client:
             response = client.get(f"{self.base_url}{path}", headers=self._headers())
         return self._parse(response)
 
     def _post(self, path: str, payload: dict[str, Any] | None = None, *, timeout: float | None = None) -> dict[str, Any]:
-        with httpx.Client(timeout=timeout or self.settings.gateway_timeout_seconds, trust_env=False) as client:
+        with httpx.Client(timeout=self._timeout(timeout), trust_env=False) as client:
             response = client.post(f"{self.base_url}{path}", headers=self._headers(), json=payload or {})
         return self._parse(response)
 

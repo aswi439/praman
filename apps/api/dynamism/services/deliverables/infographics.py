@@ -312,16 +312,12 @@ def _clean_text(value: Any) -> str:
 def resolve_infographic_layout(content: dict[str, Any], options: dict[str, Any] | None = None) -> str:
     opts = options or {}
     metadata = content.get("metadata") if isinstance(content.get("metadata"), dict) else {}
-    post_layout = str(opts.get("post_layout") or metadata.get("post_layout") or "").strip().lower()
-    if post_layout == "instagram_post":
-        return "instagram_post"
-    explicit = str(opts.get("infographic_layout") or metadata.get("infographic_layout") or "").strip().lower()
-    if explicit in INFOGRAPHIC_LAYOUTS:
-        return explicit
-
     def_id = str(opts.get("definition_id") or content.get("definition_id") or metadata.get("deliverable_id") or "").strip().lower()
     if def_id == "vis.social_card":
         return "instagram_post"
+    explicit = str(opts.get("infographic_layout") or metadata.get("infographic_layout") or "").strip().lower()
+    if explicit in INFOGRAPHIC_LAYOUTS and explicit != "instagram_post":
+        return explicit
     prompt_text = " ".join(
         [
             str(opts.get("request_text") or ""),

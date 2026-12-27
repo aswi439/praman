@@ -108,50 +108,103 @@ export class ApiError extends Error {
 
 type ApiRequestInit = RequestInit & { timeoutMs?: number };
 
+const _inflightGet = new Map<string, Promise<unknown>>();
+const _shortGetCache = new Map<string, { at: number; data: unknown }>();
+const SHORT_CACHE_TTL_MS: Record<string, number> = {
+  "/health": 8000,
+  "/models": 8000,
+  "/projects": 6000,
+  "/deliverables": 30000,
+  "/deliverables/meta": 30000,
+  "/style-guides": 15000,
+  "/system/capabilities": 15000,
+  "/reviews/queue?status=AWAITING_HUMAN_REVIEW&limit=50": 6000,
+  "/supervisor-reviews?status=PENDING&limit=50": 6000,
+};
+
+function _isTestRuntime(): boolean {
+  return typeof process !== "undefined" && Boolean(process.env?.VITEST);
+}
+
 async function request<T>(path: string, init: ApiRequestInit = {}): Promise<T> {
   const { timeoutMs = 20000, signal: callerSignal, ...fetchInit } = init;
-  const controller = !callerSignal && timeoutMs > 0 && typeof AbortController !== "undefined" ? new AbortController() : null;
-  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
-  let response: Response;
-  try {
-    response = await fetch(`${API_BASE}${path}`, {
-      ...fetchInit,
-      signal: callerSignal ?? controller?.signal,
-      headers: {
-        ...(fetchInit.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
-        ...getSessionHeaders(),
-        ...fetchInit.headers,
-      },
-      credentials: "include",
-      cache: "no-store",
-    });
-  } catch {
-    throw new ApiError(
-      0,
-      "API_UNREACHABLE",
-      `Cannot reach the DYNAMISM API at ${API_BASE}. Start the API with scripts\\dev.ps1 or uvicorn.`,
-    );
-  } finally {
-    if (timer !== null) clearTimeout(timer);
+  const method = (fetchInit.method ?? "GET").toUpperCase();
+  if (method !== "GET") {
+    _shortGetCache.clear();
   }
-  if (!response.ok) {
-    let code = "INTERNAL_ERROR";
-    let detail = `Request failed with HTTP ${response.status}.`;
-    let fields: { field: string; reason: string }[] = [];
-    try {
-      const body = await response.json();
-      code = body.code ?? code;
-      detail = body.detail ?? detail;
-      fields = body.errors ?? [];
-    } catch {
-      // Non-JSON error body: keep the generic message.
+  const canShareGet = method === "GET" && !callerSignal && !_isTestRuntime();
+  const cacheTtl = canShareGet ? (SHORT_CACHE_TTL_MS[path] ?? 0) : 0;
+  const sessionScope = getSessionToken() ?? "";
+  const cacheKey = `${sessionScope}:${path}`;
+  if (cacheTtl > 0) {
+    const cached = _shortGetCache.get(cacheKey);
+    if (cached && Date.now() - cached.at < cacheTtl) {
+      return cached.data as T;
     }
-    throw new ApiError(response.status, code, detail, fields);
   }
-  if (response.status === 204) {
-    return undefined as T;
+  if (canShareGet) {
+    const existing = _inflightGet.get(cacheKey);
+    if (existing) return existing as Promise<T>;
   }
-  return (await response.json()) as T;
+
+  const run = async (): Promise<T> => {
+    const controller =
+      !callerSignal && timeoutMs > 0 && typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    let response: Response;
+    try {
+      response = await fetch(`${API_BASE}${path}`, {
+        ...fetchInit,
+        signal: callerSignal ?? controller?.signal,
+        headers: {
+          ...(fetchInit.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
+          ...getSessionHeaders(),
+          ...fetchInit.headers,
+        },
+        credentials: "include",
+        cache: "no-store",
+      });
+    } catch {
+      throw new ApiError(
+        0,
+        "API_UNREACHABLE",
+        `Cannot reach the DYNAMISM API at ${API_BASE}. Start the API with scripts\\dev.ps1 or uvicorn.`,
+      );
+    } finally {
+      if (timer !== null) clearTimeout(timer);
+    }
+    if (!response.ok) {
+      let code = "INTERNAL_ERROR";
+      let detail = `Request failed with HTTP ${response.status}.`;
+      let fields: { field: string; reason: string }[] = [];
+      try {
+        const body = await response.json();
+        code = body.code ?? code;
+        detail = body.detail ?? detail;
+        fields = body.errors ?? [];
+      } catch {
+        // Non-JSON error body: keep the generic message.
+      }
+      throw new ApiError(response.status, code, detail, fields);
+    }
+    if (response.status === 204) {
+      return undefined as T;
+    }
+    const parsed = (await response.json()) as T;
+    if (cacheTtl > 0) {
+      _shortGetCache.set(cacheKey, { at: Date.now(), data: parsed });
+    }
+    return parsed;
+  };
+
+  if (!canShareGet) {
+    return run();
+  }
+  const promise = run().finally(() => {
+    _inflightGet.delete(cacheKey);
+  });
+  _inflightGet.set(cacheKey, promise);
+  return promise;
 }
 
 /** Fetch an export file with credentials and save it through a user-mediated browser download. */
@@ -210,7 +263,7 @@ async function downloadExportFile(path: string): Promise<string> {
 }
 
 export const api = {
-  health: () => request<Health>("/health", { timeoutMs: 4000 }),
+  health: () => request<Health>("/health", { timeoutMs: 15000 }),
   capabilities: () => request<Capabilities>("/system/capabilities"),
   registries: () => request<Registries>("/system/registries"),
   hardware: () => request<HardwareProfile>("/system/hardware"),
@@ -230,8 +283,14 @@ export const api = {
   createProject: (name: string, description = "") =>
     request<Project>("/projects", { method: "POST", body: JSON.stringify({ name, description }) }),
 
-  listTasks: (projectId?: string) =>
-    request<{ items: Task[] }>(`/tasks${projectId ? `?project_id=${encodeURIComponent(projectId)}` : ""}`),
+  listTasks: (projectId?: string, opts?: { compact?: boolean; limit?: number }) => {
+    const query = new URLSearchParams();
+    if (projectId) query.set("project_id", projectId);
+    if (opts?.compact) query.set("compact", "true");
+    if (opts?.limit) query.set("limit", String(opts.limit));
+    const suffix = query.toString();
+    return request<{ items: Task[] }>(`/tasks${suffix ? `?${suffix}` : ""}`);
+  },
   getTask: (taskId: string) => request<Task>(`/tasks/${taskId}`),
   createTask: (body: {
     project_id: string;
@@ -605,6 +664,18 @@ export const api = {
     detail_level?: string;
     objective?: string;
     style?: string;
+    audio_style?: string;
+    audio_length?: string;
+    audio_voice?: string;
+    audio_language?: string;
+    video_style?: string;
+    video_animation?: string;
+    video_length?: string;
+    video_format?: string;
+    video_focus?: string;
+    video_focus_note?: string;
+    video_voice?: string;
+    video_language?: string;
     instructions?: string;
     exclusions?: string;
     style_guide_id?: string;
@@ -615,12 +686,15 @@ export const api = {
       body: JSON.stringify(body),
       headers: { "Idempotency-Key": crypto.randomUUID() },
     }),
-  listTransformations: (params: { project_id?: string; task_id?: string; status?: string; limit?: number } = {}) => {
+  listTransformations: (
+    params: { project_id?: string; task_id?: string; status?: string; limit?: number; compact?: boolean } = {},
+  ) => {
     const query = new URLSearchParams();
     if (params.project_id) query.set("project_id", params.project_id);
     if (params.task_id) query.set("task_id", params.task_id);
     if (params.status) query.set("status", params.status);
     if (params.limit) query.set("limit", String(params.limit));
+    if (params.compact) query.set("compact", "true");
     const suffix = query.toString();
     return request<{ items: TransformationRequest[]; count: number; note: string }>(
       `/transformations${suffix ? `?${suffix}` : ""}`,

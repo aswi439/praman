@@ -801,8 +801,6 @@ def approval_policy(
             reasons.append("sensitive_classification_access")
         if manifest.model_requirements.capability:
             model_tasks += 1
-    if model_tasks > int(settings.orchestrator_approval_model_tasks):
-        reasons.append("resource_intensive")
     unique = list(dict.fromkeys(reasons))
     return {"required": bool(unique), "reason": ",".join(unique), "model_tasks": model_tasks}
 

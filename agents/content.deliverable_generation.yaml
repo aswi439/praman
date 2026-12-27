@@ -219,7 +219,7 @@ limits:
   max_steps: 4
   max_model_calls: 2
   max_total_tokens: 24000
-  max_wall_clock_s: 300
+  max_wall_clock_s: 600
   max_tool_calls: 4
 governance:
   required_permissions: [agent:run]

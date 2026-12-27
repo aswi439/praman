@@ -37,13 +37,16 @@ def project_to_dict(project: Project) -> dict[str, object]:
     }
 
 
-def input_to_dict(item: TaskInput) -> dict[str, object]:
+def input_to_dict(item: TaskInput, *, compact: bool = False) -> dict[str, object]:
+    text = item.text_content
+    if compact and isinstance(text, str) and len(text) > 240:
+        text = text[:239].rstrip() + "…"
     return {
         "id": item.id,
         "kind": item.kind,
         "ordinal": item.ordinal,
         "label": item.label,
-        "text": item.text_content,
+        "text": text,
         "text_role": item.text_role,
         "url": item.url,
         "filename": item.filename,
@@ -70,13 +73,13 @@ def job_to_dict(job: Job) -> dict[str, object]:
     }
 
 
-def task_to_dict(task: Task, *, job: Job | None = None) -> dict[str, object]:
-    plan = json.loads(task.plan_json or "[]")
+def task_to_dict(task: Task, *, job: Job | None = None, compact: bool = False) -> dict[str, object]:
+    plan = [] if compact else json.loads(task.plan_json or "[]")
     return {
         "id": task.id,
         "project_id": task.project_id,
         "title": task.title,
-        "objective": task.objective,
+        "objective": (task.objective[:239].rstrip() + "…") if compact and len(task.objective or "") > 240 else task.objective,
         "status": task.status,
         "audience": task.audience,
         "tone": task.tone,
@@ -86,7 +89,7 @@ def task_to_dict(task: Task, *, job: Job | None = None) -> dict[str, object]:
         "output_format": task.output_format,
         "plan": plan,
         "version": task.version,
-        "inputs": [input_to_dict(item) for item in task.inputs],
+        "inputs": [input_to_dict(item, compact=compact) for item in task.inputs],
         "latest_job": job_to_dict(job) if job else None,
         "created_at": iso(task.created_at),
         "updated_at": iso(task.updated_at),

@@ -179,11 +179,12 @@ export function HomeDashboard() {
 
   useEffect(() => {
     let active = true;
-    const load = async () => {
+    const load = async (background = false) => {
+      if (background && typeof document !== "undefined" && document.hidden) return;
       const results = await Promise.allSettled([
         api.listProjects(),
-        api.listTasks(),
-        api.listTransformations({ limit: 8 }),
+        api.listTasks(undefined, { compact: true, limit: 50 }),
+        api.listTransformations({ limit: 8, compact: true }),
         api.listArtifacts({ limit: 6 }),
         api.reviewQueue({ status: "AWAITING_HUMAN_REVIEW", limit: 5 }),
         api.health(),
@@ -207,8 +208,8 @@ export function HomeDashboard() {
       setOffline(results.slice(0, 3).every((item) => item.status === "rejected"));
       setLoading(false);
     };
-    void load();
-    const timer = window.setInterval(load, 20000);
+    void load(false);
+    const timer = window.setInterval(() => void load(true), 20000);
     return () => {
       active = false;
       window.clearInterval(timer);

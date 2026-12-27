@@ -8,10 +8,11 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Header, Query, Request, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ...api.deps import db_session, policy
-from ...db.models import Task
+from ...db.models import Job, Task
 from ...services.events.service import stream_events
 from ...services.security.policy import Action, PolicyEnforcer
 from ...services.tasks.service import (
@@ -60,12 +61,29 @@ def _job_for(session: Session, task: Task):
 def list_all(
     project_id: str | None = None,
     limit: int = Query(default=50, ge=1, le=200),
+    compact: bool = Query(default=False),
     session: Session = Depends(db_session),
     enforcer: PolicyEnforcer = Depends(policy),
 ) -> dict[str, object]:
     enforcer.enforce(Action.TASK_READ, project_id=project_id)
     tasks = list_tasks(session, project_id=project_id, limit=limit)
-    return {"items": [task_to_dict(task, job=_job_for(session, task)) for task in tasks]}
+    jobs_by_task: dict[str, object] = {}
+    if tasks:
+        task_ids = [task.id for task in tasks]
+        rows = session.execute(
+            select(Job)
+            .where(Job.task_id.in_(task_ids))
+            .order_by(Job.created_at.desc(), Job.id.desc())
+        ).scalars()
+        for row in rows:
+            if row.task_id and row.task_id not in jobs_by_task:
+                jobs_by_task[row.task_id] = row
+    return {
+        "items": [
+            task_to_dict(task, job=jobs_by_task.get(task.id), compact=compact)  # type: ignore[arg-type]
+            for task in tasks
+        ]
+    }
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)

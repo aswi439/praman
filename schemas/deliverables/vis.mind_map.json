@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dynamism.local/schemas/deliverables/vis.mind_map.json",
+  "title": "Mind map content schema",
+  "description": "Deliverable-specific content contract. The required map section holds a diagram block with a root node, branches and child nodes linked by edges.",
+  "x-definition-id": "vis.mind_map",
+  "x-required-sections": ["map"],
+  "x-section-ids": ["map"],
+  "type": "object",
+  "required": ["definition_id", "title", "sections", "citations", "gaps"],
+  "additionalProperties": false,
+  "properties": {
+    "definition_id": {
+      "type": "string",
+      "const": "vis.mind_map"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    },
+    "subtitle": {
+      "type": "string",
+      "maxLength": 400
+    },
+    "sections": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "blocks"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string"},
+          "title": {"type": "string"},
+          "blocks": {
+            "type": "array",
+            "items": {"type": "object"}
+          }
+        }
+      }
+    },
+    "citations": {
+      "type": "array",
+      "items": {"type": "object"}
+    },
+    "gaps": {
+      "type": "array",
+      "items": {"type": "object"}
+    },
+    "metadata": {
+      "type": "object"
+    }
+  }
+}

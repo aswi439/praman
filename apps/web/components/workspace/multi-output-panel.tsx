@@ -17,8 +17,12 @@ import { EmptyState } from "../empty-state";
 import { CheckCircleIcon, DownloadIcon, FileIcon, FileTextIcon, ShieldIcon, SparklesIcon } from "../icons";
 import { ContentPreview, isAcknowledgeableSecurityReason, ReviewStatusChip } from "../review/content-preview";
 import { useToast } from "../toast";
+import { MindMapArtifactPreview } from "./mindmap-viewer";
+import { FlashcardsArtifactPreview } from "./flashcards-viewer";
 
 const IMAGE_FORMATS = new Set(["png", "jpg", "jpeg", "webp", "svg"]);
+const AUDIO_FORMATS = new Set(["wav", "mp3"]);
+const VIDEO_FORMATS = new Set(["mp4"]);
 
 interface VersionApprovalInfo {
   versionId: string;
@@ -116,6 +120,8 @@ function BinaryArtifactPreview({
   allowSecurityConfirm: boolean;
 }) {
   const isImage = IMAGE_FORMATS.has(artifact.format.toLowerCase());
+  const isAudio = AUDIO_FORMATS.has(artifact.format.toLowerCase());
+  const isVideo = VIDEO_FORMATS.has(artifact.format.toLowerCase());
   const isPdf = artifact.format.toLowerCase() === "pdf";
   const isBlocked = Boolean(artifact.security?.release_blocked);
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
@@ -124,7 +130,7 @@ function BinaryArtifactPreview({
   const [openPdf, setOpenPdf] = useState(false);
   const [zoomed, setZoomed] = useState(false);
 
-  const shouldAutoLoad = isImage && (!isBlocked || allowSecurityConfirm);
+  const shouldAutoLoad = (isImage || isAudio || isVideo) && (!isBlocked || allowSecurityConfirm);
 
   const fetchBlob = async (confirmSecurity: boolean) => {
     setLoading(true);
@@ -172,10 +178,54 @@ function BinaryArtifactPreview({
     };
   }, [blobUrl]);
 
-  if (!isImage && !isPdf) return null;
+  if (!isImage && !isPdf && !isAudio && !isVideo) return null;
 
   return (
     <div className="mt-3 space-y-2">
+      {isAudio ? (
+        blobUrl ? (
+          <div className="rounded-xl border border-subtle bg-white p-2">
+            <audio controls preload="metadata" src={blobUrl} className="w-full">
+              Your browser cannot play this {artifact.format} file. Use Download.
+            </audio>
+          </div>
+        ) : loading ? (
+          <div className="skeleton h-12 w-full rounded-xl" />
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#fde68a] bg-[#fffbeb] px-3 py-2 text-[12px] text-[#92400e]">
+            <span>{error ?? "Audio preview is paused because this file has a security alert."}</span>
+            <button
+              type="button"
+              className="btn-secondary !py-1 text-xs"
+              onClick={() => void fetchBlob(true)}
+            >
+              <FileIcon size={13} /> Load audio preview
+            </button>
+          </div>
+        )
+      ) : null}
+
+      {isVideo ? (
+        blobUrl ? (
+          <div className="rounded-xl border border-subtle bg-white p-2">
+            <video controls preload="metadata" src={blobUrl} className="w-full rounded-lg" />
+          </div>
+        ) : loading ? (
+          <div className="skeleton h-48 w-full rounded-xl" />
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#fde68a] bg-[#fffbeb] px-3 py-2 text-[12px] text-[#92400e]">
+            <span>{error ?? "Video preview is paused because this file has a security alert."}</span>
+            <button
+              type="button"
+              className="btn-secondary !py-1 text-xs"
+              onClick={() => void fetchBlob(true)}
+            >
+              <FileIcon size={13} /> Load video preview
+            </button>
+          </div>
+        )
+      ) : null}
+
       {isImage ? (
         blobUrl ? (
           <div className="rounded-xl border border-subtle bg-white p-2">
@@ -850,34 +900,42 @@ export function MultiOutputPanel({
                   </p>
                 ) : null}
 
-                {/* Visual preview (PNG/PDF) + full structured sections preview */}
-                <BinaryArtifactPreview artifact={artifact} allowSecurityConfirm={ackSecurityAlerts} />
+                {/* Visual preview (PNG/PDF) or interactive mind map + full structured sections preview */}
+                {artifact.deliverable_id === "vis.mind_map" ? (
+                  <MindMapArtifactPreview artifact={artifact} allowSecurityConfirm={ackSecurityAlerts} />
+                ) : artifact.deliverable_id === "vis.flashcards" ? (
+                  <FlashcardsArtifactPreview artifact={artifact} allowSecurityConfirm={ackSecurityAlerts} />
+                ) : (
+                  <>
+                    <BinaryArtifactPreview artifact={artifact} allowSecurityConfirm={ackSecurityAlerts} />
 
-                <div className="mt-3 rounded-xl border border-subtle bg-[#fafafa] p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="section-label">Output content preview</p>
-                    <Link href={`/outputs/${artifact.id}`} className="link text-[11.5px]">
-                      Output details
-                    </Link>
-                  </div>
-                  {detail?.version?.content ? (
-                    <div className="mt-3 max-h-[380px] overflow-auto pr-1">
-                      <ContentPreview content={detail.version.content} />
+                    <div className="mt-3 rounded-xl border border-subtle bg-[#fafafa] p-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="section-label">Output content preview</p>
+                        <Link href={`/outputs/${artifact.id}`} className="link text-[11.5px]">
+                          Output details
+                        </Link>
+                      </div>
+                      {detail?.version?.content ? (
+                        <div className="mt-3 max-h-[380px] overflow-auto pr-1">
+                          <ContentPreview content={detail.version.content} />
+                        </div>
+                      ) : preview ? (
+                        preview.preview_available ? (
+                          <pre className="mt-2 max-h-[360px] overflow-auto whitespace-pre-wrap break-words font-sans text-[12.5px] leading-relaxed text-primary">
+                            {preview.preview_text}
+                          </pre>
+                        ) : (
+                          <p className="mt-2 text-[12px] text-secondary">
+                            Structured sections are loading or unavailable; use Download or View rendered PDF above.
+                          </p>
+                        )
+                      ) : (
+                        <div className="skeleton mt-2 h-28 w-full" />
+                      )}
                     </div>
-                  ) : preview ? (
-                    preview.preview_available ? (
-                      <pre className="mt-2 max-h-[360px] overflow-auto whitespace-pre-wrap break-words font-sans text-[12.5px] leading-relaxed text-primary">
-                        {preview.preview_text}
-                      </pre>
-                    ) : (
-                      <p className="mt-2 text-[12px] text-secondary">
-                        Structured sections are loading or unavailable; use Download or View rendered PDF above.
-                      </p>
-                    )
-                  ) : (
-                    <div className="skeleton mt-2 h-28 w-full" />
-                  )}
-                </div>
+                  </>
+                )}
               </article>
             );
           })}

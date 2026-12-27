@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import wave
 
 from dynamism.services.security import classification, detection, disclosure, gate, inspection, untrusted
 from dynamism.services.security.verification import (
@@ -165,9 +166,25 @@ def test_xlsx_hidden_sheet_cells_are_inspected() -> None:
 
 
 def test_unsupported_format_is_not_reported_as_success() -> None:
-    result = inspection.inspect_bytes("wav", b"RIFF....WAVE")
+    result = inspection.inspect_bytes("mp4", b"\x00\x00\x00\x18ftypmp42")
     assert result.status == "UNSUPPORTED"
     assert result.complete is False
+
+
+def test_audio_inspection_reads_valid_and_rejects_broken_audio() -> None:
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as handle:
+        handle.setnchannels(1)
+        handle.setsampwidth(2)
+        handle.setframerate(24000)
+        handle.writeframes(b"\x00\x00" * 2400)
+    valid = inspection.inspect_bytes("wav", buffer.getvalue())
+    assert valid.status == "COMPLETE"
+    assert valid.complete is True
+    assert valid.metadata.get("sample_rate")
+    broken = inspection.inspect_bytes("wav", b"RIFF....WAVE")
+    assert broken.status == "INCOMPLETE"
+    assert broken.complete is False
 
 
 # ------------------------------------------------------------------------- gate

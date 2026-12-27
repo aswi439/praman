@@ -173,9 +173,12 @@ describe("NotebookSourceStudio", () => {
     await waitFor(() => {
       expect(uploadFileMock).toHaveBeenCalledTimes(2);
     });
-    await waitFor(() => {
-      expect(screen.getByText("brief.pdf")).toBeInTheDocument();
-      expect(screen.getByText("1 source")).toBeInTheDocument();
-    });
+    await waitFor(
+      () => {
+        expect(screen.getByText("brief.pdf")).toBeInTheDocument();
+        expect(screen.getByText("1 source")).toBeInTheDocument();
+      },
+      { timeout: 4000 },
+    );
   });
 });

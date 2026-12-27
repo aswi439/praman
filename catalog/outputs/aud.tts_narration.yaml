@@ -3,8 +3,8 @@ name: "Synthesised narration"
 family: audio
 category: script
 version: 1.0.0
-status: draft
-purpose: "Produce the deliverable type 'Synthesised narration' from permitted task evidence for the selected audience. Use traceable source references and do not invent facts, numbers, dates or names."
+status: active
+purpose: "Produce the deliverable type 'Synthesised narration' from permitted task evidence for the selected audience, then read it aloud with a local voice in English, Hindi or Tamil. Story narrates the full content; Summary gives a shorter spoken summary."
 audiences: [GENERAL_PUBLIC, STUDENTS, TECHNICAL, MANAGEMENT, EXECUTIVES, RESEARCHERS, DOMAIN_EXPERTS]
 default_classification: INTERNAL
 required_inputs:

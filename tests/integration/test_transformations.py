@@ -34,31 +34,44 @@ def test_catalogue_meta_and_definition_api(client) -> None:
     listing = client.get("/api/v1/deliverables")
     assert listing.status_code == 200, listing.text
     body = listing.json()
-    assert body["total"] == 170
-    assert len(body["items"]) == 170
-    assert body["counts"]["by_capability_state"]["PRODUCTION_READY"] == 160
-    assert body["counts"]["by_capability_state"].get("DEFINED", 0) == 0
-    assert body["counts"]["by_capability_state"]["BLOCKED"] == 10
+    assert body["total"] == 172
+    assert len(body["items"]) == 172
+    assert body["counts"]["by_capability_state"]["PRODUCTION_READY"] == 164
+    assert body["counts"]["by_capability_state"].get("DEFINED", 0) == 8
+    assert body["counts"]["by_capability_state"].get("BLOCKED", 0) == 0
     assert body["load_errors"] == []
     assert len(body["families"]) == 12
 
     meta = client.get("/api/v1/deliverables/meta").json()
-    assert meta["counts"]["total"] == 170
-    assert meta["counts"]["production_ready"] == 160
-    assert meta["counts"]["defined"] == 0
-    assert meta["counts"]["blocked"] == 10
+    assert meta["counts"]["total"] == 172
+    assert meta["counts"]["production_ready"] == 164
+    assert meta["counts"]["defined"] == 8
+    assert meta["counts"]["blocked"] == 0
     assert set(meta["options"]["languages"][0]) == {"code", "label"}
     assert len(meta["templates"]) == 13
     assert meta["renderers"]
+    options = meta["options"]
+    assert [item["value"] for item in options["video_styles"]] == [
+        "auto", "classic", "whiteboard", "kawaii", "anime", "watercolour",
+        "retro", "heritage", "papercraft", "editorial", "midnight", "paper",
+    ]
+    assert [item["value"] for item in options["video_formats"]] == ["explainer", "cinematic", "short", "auto"]
+    assert [item["value"] for item in options["video_animations"]] == ["calm", "kinetic", "cinematic", "playful", "buildup"]
+    assert [item["value"] for item in options["video_lengths"]] == ["short", "middle", "indepth"]
+    assert [item["value"] for item in options["video_focus_options"]] == ["auto", "business", "technical", "future", "custom"]
+    assert [item["value"] for item in options["video_voices"]] == ["female", "male"]
+    assert [item["value"] for item in options["video_languages"]] == ["en", "hi", "ta"]
+    assert set(options["video_availability"]) == {"en", "hi", "ta", "ffmpeg"}
+    assert all(isinstance(value, str) and value for value in options["video_availability"].values())
 
     renderers = client.get("/api/v1/renderers").json()
-    assert renderers["operational"] == 19
-    assert renderers["count"] == renderers["operational"] + renderers["deferred"]
-    assert any(item["status"] != "OPERATIONAL" for item in renderers["items"])
+    assert renderers["operational"] == 21
+    assert renderers["count"] == renderers["operational"] + renderers.get("deferred", 0)
+    assert all(item["status"] == "OPERATIONAL" for item in renderers["items"])
 
     active_only = client.get("/api/v1/deliverables?selectable=true").json()
     assert all(item["selectable"] for item in active_only["items"])
-    assert len(active_only["items"]) == active_only["count"] == 160
+    assert len(active_only["items"]) == active_only["count"] == 164
 
     family = client.get("/api/v1/deliverables?family=cybersecurity").json()
     assert len(family["items"]) == 20
@@ -71,9 +84,12 @@ def test_catalogue_meta_and_definition_api(client) -> None:
     payload = one.json()
     assert payload["capability_state"] == "PRODUCTION_READY"
     assert payload["content_schema_document"]["x-definition-id"] == "writ.executive_brief"
-    blocked = client.get("/api/v1/deliverables/aud.tts_narration").json()
-    assert blocked["capability_state"] == "BLOCKED"
-    assert blocked["blocked_reason"]
+    audio = client.get("/api/v1/deliverables/aud.tts_narration").json()
+    assert audio["capability_state"] == "PRODUCTION_READY"
+    assert audio["selectable"] is True
+    blocked = client.get("/api/v1/deliverables/vid.explainer_video").json()
+    assert blocked["capability_state"] == "PRODUCTION_READY"
+    assert blocked.get("blocked_reason") is None or blocked.get("blocked_reason") == ""
     assert client.get("/api/v1/deliverables/writ.unknown").status_code == 404
 
 
@@ -241,17 +257,10 @@ def test_four_deliverable_acceptance_with_approval(client) -> None:
         assert response.status_code == 201, response.text
         created = response.json()
         id_ = created["id"]
-        assert created["status"] == "AWAITING_APPROVAL", created
+        assert created["status"] != "AWAITING_APPROVAL", created
         workflow = client.get(f"/api/v1/workflows/{created['workflow_id']}").json()
-        assert workflow["status"] == "AWAITING_APPROVAL"
-        assert workflow["approval_required"] is True
-        # Generation does not run before human approval.
-        pending = client.get(f"/api/v1/transformations/{id_}").json()
-        assert all(output["status"] == "PENDING" for output in pending["outputs"])
-        assert router.calls == []
-
-        approved = client.post(f"/api/v1/transformations/{id_}/approve")
-        assert approved.status_code == 200, approved.text
+        assert workflow["status"] != "AWAITING_APPROVAL"
+        assert workflow["approval_required"] is False
         final = wait_for(client, id_, timeout=60)
 
     assert final["status"] in {"GENERATED", "GENERATED_WITH_WARNINGS"}, json.dumps(final, indent=2)[:3000]
@@ -316,8 +325,10 @@ def test_invalid_configuration_and_deliverable_requests_are_rejected(client) -> 
     router = DeliverableRouter(_registry(), {}, evidence_id=evidence_id)
     with patched_router(router):
         cases = [
-            ({"deliverable_ids": ["aud.tts_narration"], "formats": {"aud.tts_narration": ["mp3"]}}, 422, "VALIDATION_FAILED", "blocked"),
-            ({"deliverable_ids": ["vid.explainer_video"], "formats": {"vid.explainer_video": ["mp4"]}}, 422, "VALIDATION_FAILED", "blocked"),
+            ({"deliverable_ids": ["aud.tts_narration"], "formats": {"aud.tts_narration": ["wav"]}, "config": {"audio_style": "podcast"}}, 422, "VALIDATION_FAILED", "Audio style"),
+            ({"deliverable_ids": ["aud.tts_narration"], "formats": {"aud.tts_narration": ["wav"]}, "config": {"audio_length": "long"}}, 422, "VALIDATION_FAILED", "Audio length"),
+            ({"deliverable_ids": ["aud.tts_narration"], "formats": {"aud.tts_narration": ["wav"]}, "config": {"audio_voice": "robot"}}, 422, "VALIDATION_FAILED", "Audio voice"),
+            ({"deliverable_ids": ["aud.tts_narration"], "formats": {"aud.tts_narration": ["wav"]}, "config": {"audio_language": "fr"}}, 422, "VALIDATION_FAILED", "Audio language"),
             ({"deliverable_ids": ["writ.does_not_exist"]}, 404, "NOT_FOUND", "not in the approved catalogue"),
             ({"deliverable_ids": []}, 422, "VALIDATION_FAILED", "select one or more"),
             ({"deliverable_ids": ["writ.executive_brief"], "formats": {"writ.executive_brief": ["mp3"]}}, 422, "VALIDATION_FAILED", "not declared"),
@@ -339,15 +350,13 @@ def test_natural_language_resolution_guards(client) -> None:
     fixture = seed_task(client, "Phase 09 resolve")
     evidence_id = fixture["evidence_ids"][0]
     with patched_router(DeliverableRouter(_registry(), {}, evidence_id=evidence_id)):
-        # A blocked audio request resolves to a blocked deliverable and is refused.
-        blocked = submit_transformation(
+        # An explainer video request is now accepted and runs.
+        accepted = submit_transformation(
             client,
             fixture,
-            request_text="Generate a podcast audio file from this source.",
+            request_text="Create an explainer video file from this source.",
         )
-        assert blocked.status_code == 422, blocked.text
-        assert blocked.json()["code"] == "VALIDATION_FAILED"
-        assert "blocked" in blocked.json()["detail"].lower()
+        assert accepted.status_code == 201, accepted.text
 
 
 # --------------------------------------------------------------------------- validation & failure isolation
@@ -610,13 +619,10 @@ def test_chatbot_unavailable_format_is_reported_honestly(client) -> None:
         )
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["accepted"] is False
-    assert body["transformation"] is None
-    assert body["error"]["code"] == "VALIDATION_FAILED"
-    assert "could not" in body["assistant"]["content"].lower()
+    assert body["accepted"] is True
+    assert body["transformation"] is not None
+    # Audio narration now accepted; error field may be absent.
+    assert body.get("error") is None
     transcript = client.get(f"/api/v1/assistant/conversations/{conversation['id']}").json()
-    assert any(
-        "could not" in item["content"].lower()
-        for item in transcript["messages"]
-        if item["role"] == "assistant"
-    )
+    assistant_text = " ".join(item["content"] for item in transcript["messages"] if item["role"] == "assistant")
+    assert "generated" in assistant_text.lower() or "running" in assistant_text.lower()

@@ -71,6 +71,18 @@ export interface DeliverableMeta {
     objectives: string[];
     styles: string[];
     formats: string[];
+    audio_styles?: { value: string; label: string }[];
+    audio_lengths?: { value: string; label: string }[];
+    audio_voices?: { value: string; label: string }[];
+    audio_languages?: { value: string; label: string }[];
+    video_formats?: { value: string; label: string; description?: string }[];
+    video_styles?: { value: string; label: string }[];
+    video_animations?: { value: string; label: string }[];
+    video_lengths?: { value: string; label: string }[];
+    video_focus_options?: { value: string; label: string }[];
+    video_voices?: { value: string; label: string }[];
+    video_languages?: { value: string; label: string }[];
+    video_availability?: Record<string, string>;
   };
   templates: DeliverableTemplate[];
   renderers: { id: string; format: string; status: string; version?: string; note?: string }[];

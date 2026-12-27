@@ -18,8 +18,8 @@ type View = "all" | "active" | "history" | "tasks";
 
 export function TasksOverview() {
   const params = useSearchParams();
-  const initialView = (params.get("view") as View) || "all";
-  const [view, setView] = useState<View>(initialView);
+  const urlView = (params.get("view") as View) || "all";
+  const [view, setView] = useState<View>(urlView);
   const [transformations, setTransformations] = useState<TransformationRequest[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -29,23 +29,35 @@ export function TasksOverview() {
   const [error, setError] = useState(false);
 
   useEffect(() => {
+    setView(urlView);
+  }, [urlView]);
+
+  useEffect(() => {
     let active = true;
-    const load = async () => {
-      const results = await Promise.allSettled([
-        api.listTransformations({ limit: 100 }),
-        api.listTasks(),
-        api.listProjects(),
-      ]);
+    const load = async (background = false) => {
+      if (background && typeof document !== "undefined" && document.hidden) return;
+      const trPromise = api.listTransformations({ limit: 50, compact: true }).then((res) => {
+        if (active) {
+          setTransformations(res.items);
+          setLoading(false);
+        }
+        return res;
+      });
+      const pPromise = api.listProjects().then((res) => {
+        if (active) setProjects(res.items);
+        return res;
+      });
+      const tPromise = api.listTasks(undefined, { compact: true, limit: 50 }).then((res) => {
+        if (active) setTasks(res.items);
+        return res;
+      });
+      const results = await Promise.allSettled([trPromise, tPromise, pPromise]);
       if (!active) return;
-      const [tr, t, p] = results;
-      if (tr.status === "fulfilled") setTransformations(tr.value.items);
-      if (t.status === "fulfilled") setTasks(t.value.items);
-      if (p.status === "fulfilled") setProjects(p.value.items);
-      if ([tr, t, p].every((item) => item.status === "rejected")) setError(true);
+      if (results.every((item) => item.status === "rejected")) setError(true);
       setLoading(false);
     };
-    void load();
-    const timer = window.setInterval(load, 5000);
+    void load(false);
+    const timer = window.setInterval(() => void load(true), 12000);
     return () => {
       active = false;
       window.clearInterval(timer);

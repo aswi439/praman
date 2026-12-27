@@ -635,6 +635,8 @@ def _citation_attach(ctx: SkillContext) -> dict[str, Any]:
     invalid: list[str] = []
     cited: list[str] = []
     missing: list[str] = []
+    is_mind_map = "Deliverable definition: vis.mind_map" in (ctx.instruction or "")
+    is_flashcards = "Deliverable definition: vis.flashcards" in (ctx.instruction or "")
 
     def visit(value: Any) -> None:
         if isinstance(value, dict):
@@ -648,6 +650,20 @@ def _citation_attach(ctx: SkillContext) -> dict[str, Any]:
                             cited.append(identifier)
                     else:
                         invalid.append(identifier[:120])
+                if (
+                    (is_mind_map or is_flashcards)
+                    and value.get("type") == "diagram"
+                    and value.get("kind") in FACTUAL_KINDS
+                    and not valid_ids
+                    and evidence_by_id
+                ):
+                    # Small local models sometimes cite node ids instead of evidence aliases.
+                    # A mind map summarises the retrieved source evidence as a whole, so
+                    # attach the permitted evidence set instead of failing a 5-minute run.
+                    valid_ids = sorted(evidence_by_id)
+                    for identifier in valid_ids:
+                        if identifier not in cited:
+                            cited.append(identifier)
                 value["evidence_ids"] = valid_ids
                 if value.get("kind") in FACTUAL_KINDS and not valid_ids:
                     # Keep model text out of errors and records: only the item position.

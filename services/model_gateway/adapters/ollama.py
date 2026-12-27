@@ -40,7 +40,7 @@ class OllamaAdapter:
     supports_embed = True
     supports_unload = True
 
-    def __init__(self, endpoint: str, *, probe_timeout: float = 2.0) -> None:
+    def __init__(self, endpoint: str, *, probe_timeout: float = 5.0) -> None:
         self.endpoint = require_loopback(endpoint)
         self.probe_timeout = probe_timeout
 

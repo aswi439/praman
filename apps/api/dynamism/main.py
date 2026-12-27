@@ -53,7 +53,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     install_error_handlers(app)
 
-    allowed_origins = {settings.web_origin, "http://localhost:3000", "http://localhost:3005"}
+    allowed_origins = {
+        settings.web_origin,
+        "http://localhost:3000",
+        "http://localhost:3005",
+        "http://127.0.0.1:3000",
+        "http://127.0.0.1:3005",
+    }
     app.add_middleware(
         CORSMiddleware,
         allow_origins=sorted(allowed_origins),

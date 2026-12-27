@@ -59,10 +59,12 @@ EMAIL_DELIVERABLE_IDS = frozenset({"writ.management_memo"})
 def is_email_letter(definition_id: str | None = None, options: dict[str, Any] | None = None) -> bool:
     opts = options or {}
     did = str(definition_id or opts.get("definition_id") or "").strip().lower()
+    if did and did not in EMAIL_DELIVERABLE_IDS:
+        return False
     email_flag = str(opts.get("communication_template") or opts.get("email_layout") or "").strip().lower()
     if email_flag in {"email_letter", "plain_letter"}:
         return True
-    return False
+    return did in EMAIL_DELIVERABLE_IDS
 
 _LOCALIZED_LABELS: dict[str, dict[str, str]] = {
     "en": {
@@ -148,12 +150,14 @@ def is_summary_deliverable(definition_id: str | None = None, options: dict[str, 
     did = str(definition_id or opts.get("definition_id") or "").strip().lower()
     if did in SUMMARY_DELIVERABLE_IDS:
         return True
+    if did:
+        return False
     layout = str(opts.get("summary_layout") or "").strip().lower()
     return layout in SUMMARY_LAYOUTS
 
 
 def content_has_non_latin(content: dict[str, Any]) -> bool:
-    """Return True if title, subtitle, or section text includes non-ASCII characters (e.g. Hindi/Telugu)."""
+    """Return True if title, subtitle, or section text includes non-Latin script characters (e.g. Hindi/Telugu)."""
     texts = [str(content.get("title") or ""), str(content.get("subtitle") or "")]
     for sec in content.get("sections") or []:
         if not isinstance(sec, dict):
@@ -166,7 +170,12 @@ def content_has_non_latin(content: dict[str, Any]) -> bool:
             for item in blk.get("items") or []:
                 texts.append(str(item.get("text") or item.get("value") or item) if isinstance(item, dict) else str(item))
     joined = " ".join(texts)
-    return any(ord(ch) > 255 for ch in joined)
+    return any(
+        (0x0900 <= ord(ch) <= 0x0DFF)
+        or (0x0370 <= ord(ch) <= 0x1CFF)
+        or (ord(ch) >= 0x2E80)
+        for ch in joined
+    )
 
 
 @dataclass
@@ -200,12 +209,17 @@ class SummaryModel:
 def resolve_summary_layout(content: dict[str, Any], options: dict[str, Any] | None = None) -> str:
     opts = options or {}
     metadata = content.get("metadata") if isinstance(content.get("metadata"), dict) else {}
-    if is_email_letter(opts.get("definition_id") or content.get("definition_id"), opts) or str(
-        metadata.get("communication_template") or metadata.get("email_layout") or ""
-    ).strip().lower() in {"email_letter", "plain_letter"}:
+    resolved_id = str(
+        opts.get("definition_id") or content.get("definition_id") or metadata.get("deliverable_id") or ""
+    ).strip().lower()
+    if is_email_letter(resolved_id, opts) or (
+        (not resolved_id or resolved_id in EMAIL_DELIVERABLE_IDS)
+        and str(metadata.get("communication_template") or metadata.get("email_layout") or "").strip().lower()
+        in {"email_letter", "plain_letter"}
+    ):
         return "email_letter"
     explicit = str(opts.get("summary_layout") or metadata.get("summary_layout") or "").strip().lower()
-    if explicit in SUMMARY_LAYOUTS:
+    if explicit in SUMMARY_LAYOUTS and explicit != "email_letter":
         return explicit
 
     hint_text = " ".join(

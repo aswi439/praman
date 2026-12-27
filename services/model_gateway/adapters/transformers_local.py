@@ -35,6 +35,7 @@ class TransformersAdapter:
         self._lock = threading.Lock()
         self._loaded: dict[str, Any] = {}
         self._loaded_name: str | None = None
+        self._health_cache: tuple[bool, str] | None = None
 
     def _torch(self):
         try:
@@ -56,17 +57,20 @@ class TransformersAdapter:
         return "cpu"
 
     def health(self) -> dict[str, Any]:
-        try:
-            import transformers  # noqa: F401
-        except Exception as exc:  # noqa: BLE001
-            return {
-                "status": "unavailable",
-                "detail": f"Transformers is not installed ({type(exc).__name__}).",
-                "installed": [],
-            }
+        if self._health_cache is None:
+            try:
+                import transformers  # noqa: F401
+            except Exception as exc:  # noqa: BLE001
+                return {
+                    "status": "unavailable",
+                    "detail": f"Transformers is not installed ({type(exc).__name__}).",
+                    "installed": [],
+                }
+            self._health_cache = (True, self._resolve_device())
+        _, device_name = self._health_cache
         return {
             "status": "ok",
-            "detail": f"In-process Transformers runtime ready on {self._resolve_device()}.",
+            "detail": f"In-process Transformers runtime ready on {device_name}.",
             "installed": [self._loaded_name] if self._loaded_name else [],
         }
 
@@ -102,7 +106,12 @@ class TransformersAdapter:
 
     def _load(self, model_name: str, *, embeddings: bool = False, rerank: bool = False) -> tuple[Any, Any]:
         self._torch()
-        from transformers import AutoModel, AutoModelForCausalLM, AutoModelForSequenceClassification, AutoTokenizer
+        from transformers import (
+            AutoModel,
+            AutoModelForCausalLM,
+            AutoModelForSequenceClassification,
+            AutoTokenizer,
+        )
 
         with self._lock:
             key = f"{model_name}:{'rerank' if rerank else ('embed' if embeddings else 'gen')}"

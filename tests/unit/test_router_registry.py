@@ -10,7 +10,7 @@ from services.model_gateway.adapters.mock import MockAdapter
 from services.model_gateway.registry import Registry, RegistryError
 from services.model_gateway.router import Router, RouterError, estimate_tokens
 from services.model_gateway.scheduler import Cancelled, QueueFull, Scheduler
-from services.model_gateway.schemas import SchemaError, validate_against_schema
+from services.model_gateway.schemas import SchemaError, drop_undeclared_fields, validate_against_schema
 
 BASE = """
 registry_version: 2
@@ -232,6 +232,34 @@ def test_schema_validator_accepts_and_rejects() -> None:
         validate_against_schema({"ok": "yes"}, schema)
     with pytest.raises(SchemaError):
         validate_against_schema({"ok": True, "extra": 1}, schema)
+
+
+def test_drop_undeclared_fields_removes_only_extra_fields() -> None:
+    schema = {
+        "type": "object",
+        "required": ["sections"],
+        "properties": {
+            "sections": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "required": ["id"],
+                    "properties": {"id": {"type": "string"}, "blocks": {"type": "array"}},
+                    "additionalProperties": False,
+                },
+            }
+        },
+        "additionalProperties": False,
+    }
+    payload = {
+        "sections": [{"id": "script", "extra": "drop me"}],
+        "references": ["Brief - E1"],
+    }
+    cleaned = drop_undeclared_fields(payload, schema)
+    assert cleaned == {"sections": [{"id": "script"}]}
+    validate_against_schema(cleaned, schema)
+    open_schema = {"type": "object", "properties": {"id": {"type": "string"}}}
+    assert drop_undeclared_fields({"id": "x", "other": 1}, open_schema) == {"id": "x", "other": 1}
 
 
 def test_estimate_tokens_is_conservative() -> None:

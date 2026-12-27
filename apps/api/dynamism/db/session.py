@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Iterator
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager
 from pathlib import Path
 
 from sqlalchemy import create_engine, event, text
@@ -69,9 +69,14 @@ def make_engine(database_url: str) -> Engine:
 # before touching the database, avoids SQLite lock-upgrade errors and avoids holding
 # the SQLite write lock while waiting for another Python lock (for example the audit
 # hash-chain lock). Read-only transactions do not take this lock.
-_WRITE_LOCK = threading.RLock()
-_HELD_CONNECTIONS: set[int] = set()
-_HELD_GUARD = threading.Lock()
+#
+# Use an owner-tracked Condition instead of threading.RLock so that if a pooled
+# connection is rolled back, closed, or garbage-collected on a different thread,
+# _release_write still releases the lock cleanly instead of leaking it permanently.
+_WRITE_COND = threading.Condition()
+_WRITE_OWNER: int | None = None
+_WRITE_DEPTH = 0
+_HELD_CONNECTIONS: dict[int, int] = {}
 _WRITE_VERBS = ("INSERT", "UPDATE", "DELETE", "REPLACE", "CREATE", "DROP", "ALTER", "VACUUM", "REINDEX")
 
 
@@ -83,23 +88,30 @@ def _connection_key(conn) -> int:  # type: ignore[no-untyped-def]
 
 
 def _acquire_write(conn) -> None:  # type: ignore[no-untyped-def]
+    global _WRITE_OWNER, _WRITE_DEPTH
     key = _connection_key(conn)
-    with _HELD_GUARD:
+    tid = threading.get_ident()
+    with _WRITE_COND:
         if key in _HELD_CONNECTIONS:
             return
-    _WRITE_LOCK.acquire()
-    with _HELD_GUARD:
-        _HELD_CONNECTIONS.add(key)
+        while _WRITE_OWNER is not None and tid != _WRITE_OWNER:
+            _WRITE_COND.wait()
+        _WRITE_OWNER = tid
+        _WRITE_DEPTH += 1
+        _HELD_CONNECTIONS[key] = tid
 
 
 def _release_write(conn) -> None:  # type: ignore[no-untyped-def]
+    global _WRITE_OWNER, _WRITE_DEPTH
     key = _connection_key(conn)
-    with _HELD_GUARD:
-        if key not in _HELD_CONNECTIONS:
+    with _WRITE_COND:
+        if _HELD_CONNECTIONS.pop(key, None) is None:
             return
-        _HELD_CONNECTIONS.discard(key)
-    with suppress(RuntimeError):  # pragma: no cover - transaction ended on another thread
-        _WRITE_LOCK.release()
+        if _WRITE_DEPTH > 0:
+            _WRITE_DEPTH -= 1
+        if _WRITE_DEPTH == 0:
+            _WRITE_OWNER = None
+            _WRITE_COND.notify_all()
 
 
 def _before_sqlite_write(conn, cursor, statement, parameters, context, executemany) -> None:  # type: ignore[no-untyped-def]
@@ -114,15 +126,18 @@ def _after_sqlite_transaction(conn) -> None:  # type: ignore[no-untyped-def]
 
 
 def _on_pool_checkin_or_invalidate(dbapi_connection, _connection_record, _exception=None) -> None:  # type: ignore[no-untyped-def]
+    global _WRITE_OWNER, _WRITE_DEPTH
     if dbapi_connection is None:
         return
     key = id(dbapi_connection)
-    with _HELD_GUARD:
-        if key not in _HELD_CONNECTIONS:
+    with _WRITE_COND:
+        if _HELD_CONNECTIONS.pop(key, None) is None:
             return
-        _HELD_CONNECTIONS.discard(key)
-    with suppress(RuntimeError):  # pragma: no cover
-        _WRITE_LOCK.release()
+        if _WRITE_DEPTH > 0:
+            _WRITE_DEPTH -= 1
+        if _WRITE_DEPTH == 0:
+            _WRITE_OWNER = None
+            _WRITE_COND.notify_all()
 
 
 def acquire_write_lock(session: Session) -> None:

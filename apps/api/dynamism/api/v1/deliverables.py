@@ -37,7 +37,7 @@ class TransformationCreate(BaseModel):
     project_id: str = Field(min_length=3, max_length=40)
     task_id: str = Field(min_length=3, max_length=40)
     request_text: str = Field(default="", max_length=4000)
-    deliverable_ids: list[str] | None = Field(default=None, max_length=8)
+    deliverable_ids: list[str] | None = Field(default=None, max_length=50)
     formats: list[str] | None = Field(default=None, max_length=12)
     deliverable_formats: dict[str, list[str]] | None = None
     audience: str = Field(default="MANAGEMENT", max_length=40)
@@ -46,6 +46,18 @@ class TransformationCreate(BaseModel):
     detail_level: str = Field(default="standard", max_length=40)
     objective: str = Field(default="inform", max_length=40)
     style: str = Field(default="neutral", max_length=40)
+    audio_style: str = Field(default="summary", max_length=20)
+    audio_length: str = Field(default="short", max_length=20)
+    audio_voice: str = Field(default="female", max_length=20)
+    audio_language: str = Field(default="en", max_length=10)
+    video_style: str = Field(default="editorial", max_length=20)
+    video_animation: str = Field(default="calm", max_length=20)
+    video_length: str = Field(default="short", max_length=20)
+    video_format: str = Field(default="explainer", max_length=20)
+    video_focus: str = Field(default="auto", max_length=20)
+    video_focus_note: str = Field(default="", max_length=400)
+    video_voice: str = Field(default="female", max_length=20)
+    video_language: str = Field(default="en", max_length=10)
     instructions: str = Field(default="", max_length=4000)
     exclusions: str = Field(default="", max_length=1000)
     style_guide_id: str | None = Field(default=None, max_length=40)
@@ -86,6 +98,31 @@ def list_deliverables(
     }
 
 
+def _speech_availability() -> dict[str, str]:
+    from ...services.speech import service as speech_service
+
+    try:
+        return speech_service.availability()
+    except Exception:  # noqa: BLE001 - a probe failure must not break the catalogue page
+        return {"en": "availability unknown", "hi": "availability unknown", "ta": "availability unknown"}
+
+
+def _video_availability() -> dict[str, str]:
+    import shutil
+
+    result = {key: "availability unknown" for key in ("en", "hi", "ta")}
+    try:
+        result.update(_speech_availability())
+    except Exception:  # noqa: BLE001 - a probe failure must not break the catalogue page
+        pass
+    result["ffmpeg"] = (
+        "ok"
+        if shutil.which("ffmpeg")
+        else "FFmpeg is not installed; MP4 video cannot be written."
+    )
+    return result
+
+
 def registry_family_labels() -> list[tuple[str, str]]:
     from ...services.deliverables.registry import FAMILIES, FAMILY_LABELS
 
@@ -111,6 +148,74 @@ def deliverable_meta(
             "objectives": list(OBJECTIVES),
             "styles": list(STYLES),
             "formats": sorted(RENDERERS.for_format_map().keys()),
+            "audio_styles": [
+                {"value": "summary", "label": "Summary (short spoken summary)"},
+                {"value": "story", "label": "Story (full narration of the source)"},
+            ],
+            "audio_lengths": [
+                {"value": "short", "label": "Short (up to 1 min)"},
+                {"value": "middle", "label": "Middle (2 to 3 min)"},
+                {"value": "indepth", "label": "In-depth (3 to 4 min)"},
+            ],
+            "audio_voices": [
+                {"value": "female", "label": "Female (calm)"},
+                {"value": "male", "label": "Male"},
+            ],
+            "audio_languages": [
+                {"value": "en", "label": "English"},
+                {"value": "hi", "label": "Hindi (हिन्दी)"},
+                {"value": "ta", "label": "Tamil (தமிழ்)"},
+            ],
+            "audio_availability": _speech_availability(),
+            "video_formats": [
+                {"value": "explainer", "label": "Explainer", "description": "A structured, clear overview that connects the key ideas."},
+                {"value": "cinematic", "label": "Cinematic", "description": "A rich, slow-paced story with immersive visuals and narration."},
+                {"value": "short", "label": "Short", "description": "A short, punchy highlight of the main points."},
+                {"value": "auto", "label": "Auto-select", "description": "Picks the best format from your source and length."},
+            ],
+            "video_styles": [
+                {"value": "auto", "label": "Auto-select"},
+                {"value": "classic", "label": "Classic"},
+                {"value": "whiteboard", "label": "Whiteboard"},
+                {"value": "kawaii", "label": "Kawaii"},
+                {"value": "anime", "label": "Anime"},
+                {"value": "watercolour", "label": "Watercolour"},
+                {"value": "retro", "label": "Retro print"},
+                {"value": "heritage", "label": "Heritage"},
+                {"value": "papercraft", "label": "Paper-craft"},
+                {"value": "editorial", "label": "Editorial"},
+                {"value": "midnight", "label": "Midnight"},
+                {"value": "paper", "label": "Paper"},
+            ],
+            "video_animations": [
+                {"value": "calm", "label": "Calm"},
+                {"value": "kinetic", "label": "Kinetic"},
+                {"value": "cinematic", "label": "Cinematic"},
+                {"value": "playful", "label": "Playful"},
+                {"value": "buildup", "label": "Buildup"},
+            ],
+            "video_lengths": [
+                {"value": "short", "label": "Short (up to 1 min)"},
+                {"value": "middle", "label": "Middle (2 to 3 min)"},
+                {"value": "indepth", "label": "In-depth (3 to 4 min)"},
+            ],
+            "video_focus_options": [
+                {"value": "auto", "label": "Auto"},
+                {"value": "business", "label": "Business Impact"},
+                {"value": "technical", "label": "Technical Overview"},
+                {"value": "future", "label": "Future Outlook"},
+                {"value": "custom", "label": "Customised topic"},
+            ],
+            "video_voices": [
+                {"value": "female", "label": "Female (calm)"},
+                {"value": "male", "label": "Male"},
+            ],
+            "video_languages": [
+                {"value": "en", "label": "English"},
+                {"value": "hi", "label": "Hindi (हिन्दी)"},
+                {"value": "ta", "label": "Tamil (தமிழ்)"},
+            ],
+            "video_availability": _video_availability(),
         },
         "templates": [template.to_dict() for template in registry.templates()],
         "style_guides": sg_service.list_style_guides(session),
@@ -250,6 +355,18 @@ def create_transformation(
             "detail_level": body.detail_level,
             "objective": body.objective,
             "style": body.style,
+            "audio_style": body.audio_style,
+            "audio_length": body.audio_length,
+            "audio_voice": body.audio_voice,
+            "audio_language": body.audio_language,
+            "video_style": body.video_style,
+            "video_animation": body.video_animation,
+            "video_length": body.video_length,
+            "video_format": body.video_format,
+            "video_focus": body.video_focus,
+            "video_focus_note": body.video_focus_note,
+            "video_voice": body.video_voice,
+            "video_language": body.video_language,
         },
         instructions=body.instructions,
         exclusions=body.exclusions,
@@ -275,6 +392,7 @@ def list_transformations(
     status: str | None = Query(default=None, max_length=30),
     conversation_id: str | None = Query(default=None, max_length=40),
     limit: int = Query(default=50, ge=1, le=200),
+    compact: bool = Query(default=False),
     session: Session = Depends(db_session),
     enforcer: PolicyEnforcer = Depends(policy),
 ) -> dict[str, object]:
@@ -288,7 +406,7 @@ def list_transformations(
         limit=limit,
     )
     return {
-        "items": [service.request_to_dict(session, item, include_outputs=False) for item in items],
+        "items": service.requests_to_dicts(session, items, include_outputs=False, compact=compact),
         "count": len(items),
         "note": "Generated artefacts are local outputs. Generation is not human approval or export.",
     }

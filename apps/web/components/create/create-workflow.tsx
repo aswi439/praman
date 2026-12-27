@@ -38,6 +38,20 @@ interface DraftState {
   summaryLayout: string;
   summaryLanguage: string;
   styleGuideId: string;
+  audioStyle: string;
+  audioLength: string;
+  audioVoice: string;
+  audioLanguage: string;
+  videoStyle: string;
+  videoAnimation: string;
+  videoLength: string;
+  videoFormat: string;
+  videoFocus: string;
+  videoFocusNote: string;
+  videoVoice: string;
+  videoLanguage: string;
+  flashcardCount: string;
+  flashcardDifficulty: string;
 }
 
 const EMPTY_DRAFT: DraftState = {
@@ -60,6 +74,20 @@ const EMPTY_DRAFT: DraftState = {
   summaryLayout: "auto",
   summaryLanguage: "en",
   styleGuideId: "",
+  audioStyle: "summary",
+  audioLength: "short",
+  audioVoice: "female",
+  audioLanguage: "en",
+  videoStyle: "auto",
+  videoAnimation: "calm",
+  videoLength: "short",
+  videoFormat: "explainer",
+  videoFocus: "auto",
+  videoFocusNote: "",
+  videoVoice: "female",
+  videoLanguage: "en",
+  flashcardCount: "10",
+  flashcardDifficulty: "medium",
 };
 
 // Older drafts may hold display labels; the API accepts the enum values only.
@@ -253,6 +281,17 @@ export function CreateWorkflow({ portalMode = "admin" }: { portalMode?: "admin" 
           ],
       detail_levels: meta?.options.detail_levels?.length ? meta.options.detail_levels : FALLBACK_OPTIONS.detail_levels,
       styles: meta?.options.styles?.length ? meta.options.styles : FALLBACK_OPTIONS.styles,
+      audio_styles: meta?.options.audio_styles,
+      audio_lengths: meta?.options.audio_lengths,
+      audio_voices: meta?.options.audio_voices,
+      audio_languages: meta?.options.audio_languages,
+      video_formats: meta?.options.video_formats,
+      video_styles: meta?.options.video_styles,
+      video_animations: meta?.options.video_animations,
+      video_lengths: meta?.options.video_lengths,
+      video_focus_options: meta?.options.video_focus_options,
+      video_voices: meta?.options.video_voices,
+      video_languages: meta?.options.video_languages,
     }),
     [meta],
   );
@@ -312,7 +351,6 @@ export function CreateWorkflow({ portalMode = "admin" }: { portalMode?: "admin" 
       if (next[entry.id]) {
         delete next[entry.id];
       } else {
-        if (Object.keys(next).length >= 4) return current;
         next[entry.id] = [entry.default_format || entry.supported_formats[0] || "markdown"];
       }
       return { ...current, selected: next };
@@ -334,7 +372,6 @@ export function CreateWorkflow({ portalMode = "admin" }: { portalMode?: "admin" 
       if (!formats || formats.length === 0) {
         delete next[deliverableId];
       } else {
-        if (!next[deliverableId] && Object.keys(next).length >= 4) return current;
         next[deliverableId] = formats;
       }
       return { ...current, selected: next };
@@ -439,6 +476,14 @@ export function CreateWorkflow({ portalMode = "admin" }: { portalMode?: "admin" 
       if (draft.styleGuideId) {
         constraints.style_guide_id = draft.styleGuideId;
       }
+      const audioIds = new Set(["aud.tts_narration", "aud.short_clip", "aud.audiobook_chapter"]);
+      const hasAudio = selectedIds.some((id) => audioIds.has(id));
+      const videoIds = new Set(["vid.explainer_video"]);
+      const hasVideo = selectedIds.some((id) => videoIds.has(id));
+      if (selectedIds.includes("vis.flashcards")) {
+        constraints.flashcard_count = draft.flashcardCount || "10";
+        constraints.flashcard_difficulty = draft.flashcardDifficulty || "medium";
+      }
       const created = await api.createTransformation({
         project_id: draft.projectId,
         task_id: task.id,
@@ -450,6 +495,26 @@ export function CreateWorkflow({ portalMode = "admin" }: { portalMode?: "admin" 
         language: allSummary ? effectiveSummaryLang : draft.language,
         detail_level: draft.detailLevel,
         style: effectiveStyle,
+        ...(hasAudio
+          ? {
+              audio_style: draft.audioStyle || "summary",
+              audio_length: draft.audioLength || "short",
+              audio_voice: draft.audioVoice || "female",
+              audio_language: draft.audioLanguage || "en",
+            }
+          : {}),
+        ...(hasVideo
+          ? {
+              video_style: draft.videoStyle || "auto",
+              video_animation: draft.videoAnimation || "calm",
+              video_length: draft.videoLength || "short",
+              video_format: draft.videoFormat || "explainer",
+              video_focus: draft.videoFocus || "auto",
+              video_focus_note: draft.videoFocus === "custom" ? draft.videoFocusNote.trim() : "",
+              video_voice: draft.videoVoice || "female",
+              video_language: draft.videoLanguage || "en",
+            }
+          : {}),
         objective: normalizedObjective,
         instructions: combinedInstructions,
         exclusions: draft.exclusions.trim(),
@@ -603,7 +668,21 @@ export function CreateWorkflow({ portalMode = "admin" }: { portalMode?: "admin" 
           infographicLayout={draft.infographicLayout}
           summaryLayout={draft.summaryLayout}
           summaryLanguage={draft.summaryLanguage}
-          styleGuideId={draft.styleGuideId}
+          audioStyle={draft.audioStyle}
+          audioLength={draft.audioLength}
+          audioVoice={draft.audioVoice}
+          audioLanguage={draft.audioLanguage}
+          videoStyle={draft.videoStyle}
+          videoAnimation={draft.videoAnimation}
+          videoLength={draft.videoLength}
+          videoFormat={draft.videoFormat}
+          videoFocus={draft.videoFocus}
+          videoFocusNote={draft.videoFocusNote}
+          videoVoice={draft.videoVoice}
+                     videoLanguage={draft.videoLanguage}
+           flashcardCount={draft.flashcardCount}
+           flashcardDifficulty={draft.flashcardDifficulty}
+           styleGuideId={draft.styleGuideId}
           styleGuides={styleGuides}
           sourceCount={sourceCount}
           promptGoal={draft.prompt}
@@ -612,7 +691,21 @@ export function CreateWorkflow({ portalMode = "admin" }: { portalMode?: "admin" 
           onChangeInfographicLayout={(value) => update("infographicLayout", value)}
           onChangeSummaryLayout={(value) => update("summaryLayout", value)}
           onChangeSummaryLanguage={(value) => update("summaryLanguage", value)}
-          onChangeStyleGuideId={(value) => update("styleGuideId", value)}
+          onChangeAudioStyle={(value) => update("audioStyle", value)}
+          onChangeAudioLength={(value) => update("audioLength", value)}
+          onChangeAudioVoice={(value) => update("audioVoice", value)}
+          onChangeAudioLanguage={(value) => update("audioLanguage", value)}
+          onChangeVideoStyle={(value) => update("videoStyle", value)}
+          onChangeVideoAnimation={(value) => update("videoAnimation", value)}
+          onChangeVideoLength={(value) => update("videoLength", value)}
+          onChangeVideoFormat={(value) => update("videoFormat", value)}
+          onChangeVideoFocus={(value) => update("videoFocus", value)}
+          onChangeVideoFocusNote={(value) => update("videoFocusNote", value)}
+          onChangeVideoVoice={(value) => update("videoVoice", value)}
+          onChangeVideoLanguage={(value) => update("videoLanguage", value)}
+                     onChangeStyleGuideId={(value) => update("styleGuideId", value)}
+           onChangeFlashcardCount={(value) => update("flashcardCount", value)}
+           onChangeFlashcardDifficulty={(value) => update("flashcardDifficulty", value)}
           onContinueToReview={() => setStep(3)}
           onNotify={notify}
         />

@@ -56,7 +56,7 @@ def test_full_workflow_approval_execution_parallelism_result_and_checkpoints(cli
         },
     )
     with patched_router(router):
-        response = create_workflow(client, fixture["project_id"], fixture["task_id"])
+        response = create_workflow(client, fixture["project_id"], fixture["task_id"], require_approval=True)
         assert response.status_code == 201, response.text
         workflow = response.json()
         wf_id = workflow["id"]
@@ -363,7 +363,7 @@ def test_optional_governance_failure_gives_partial_not_success(client) -> None:
     router = ScriptedRouter(plan=GOVERNANCE_PLAN, outputs=outputs, delay=0.01)
     with patched_router(router):
         response = create_workflow(
-            client, fixture["project_id"], fixture["task_id"], objective="Analyse and review the sources."
+            client, fixture["project_id"], fixture["task_id"], objective="Analyse and review the sources.", require_approval=True
         )
         workflow = response.json()
         assert workflow["status"] == "AWAITING_APPROVAL"
@@ -424,7 +424,7 @@ def test_cancel_pending_and_running_workflow(client) -> None:
     fixture = _setup(client)
     router = ScriptedRouter(plan=FULL_PLAN, outputs={}, delay=1.0)
     with patched_router(router):
-        response = create_workflow(client, fixture["project_id"], fixture["task_id"])
+        response = create_workflow(client, fixture["project_id"], fixture["task_id"], require_approval=True)
         workflow = response.json()
         assert workflow["status"] == "AWAITING_APPROVAL"
         cancelled = client.post(f"/api/v1/workflows/{workflow['id']}/cancel")

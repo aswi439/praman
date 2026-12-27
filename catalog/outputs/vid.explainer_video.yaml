@@ -3,8 +3,8 @@ name: "Explainer video"
 family: video_motion
 category: script
 version: 1.0.0
-status: draft
-purpose: "Produce the deliverable type 'Explainer video' from permitted task evidence for the selected audience. Use traceable source references and do not invent facts, numbers, dates or names."
+status: active
+purpose: "Render a narrated explainer video from the validated deliverable content: animated slides with text, diagrams and charts, in the chosen video style, animation style, voice and length."
 audiences: [GENERAL_PUBLIC, STUDENTS, TECHNICAL, MANAGEMENT, EXECUTIVES, RESEARCHERS, DOMAIN_EXPERTS]
 default_classification: INTERNAL
 required_inputs:

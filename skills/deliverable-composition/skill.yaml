@@ -215,7 +215,7 @@ permissions:
   execution: in_process
 limits:
   max_calls: 2
-  max_wall_clock_s: 300
+  max_wall_clock_s: 600
   max_tool_calls: 0
   max_total_tokens: 24000
 behaviour: >

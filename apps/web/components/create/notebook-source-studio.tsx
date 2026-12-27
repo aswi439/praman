@@ -1185,6 +1185,7 @@ export function NotebookSourceStudio({
         <input
           ref={fileInputRef}
           type="file"
+          accept=".pdf,.docx,.xlsx,.pptx,.txt,.md,.csv,.json,.png,.jpg,.jpeg,.wav,.mp3,.m4a,.flac,.ogg,.mp4"
           className="sr-only"
           multiple
           onChange={(event) => {

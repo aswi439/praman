@@ -28,7 +28,9 @@ TEXT_FORMATS = {
     "srt", "vtt", "stix", "sql", "py", "sh", "ipynb",
 }
 IMAGE_FORMATS = {"png", "jpg", "jpeg"}
-SUPPORTED_FORMATS = TEXT_FORMATS | IMAGE_FORMATS | {"pdf", "docx", "pptx", "xlsx"}
+AUDIO_FORMATS = {"wav", "mp3"}
+VIDEO_FORMATS = {"mp4"}
+SUPPORTED_FORMATS = TEXT_FORMATS | IMAGE_FORMATS | AUDIO_FORMATS | {"pdf", "docx", "pptx", "xlsx"} | VIDEO_FORMATS
 UNSAFE_LINK = re.compile(r"(?i)(?:href|src)\s*=\s*[\"']\s*(javascript:|data:text/html|vbscript:)")
 
 
@@ -384,6 +386,55 @@ def _inspect_image(fmt: str, data: bytes) -> InspectionResult:
     return result
 
 
+def _inspect_audio(fmt: str, data: bytes) -> InspectionResult:
+    """Inspect generated audio: header, format and any text metadata (ID3 tags).
+
+    A generated WAV or MP3 carries no executable content. The inspector verifies the
+    container is a real audio file and scans readable metadata for sensitive text.
+    """
+    import wave
+
+    result = InspectionResult(format=fmt, status="COMPLETE")
+    try:
+        if fmt == "wav":
+            if not data[:4] == b"RIFF" or data[8:12] != b"WAVE":
+                raise ValueError("not a RIFF/WAVE file")
+            with wave.open(io.BytesIO(data)) as handle:
+                rate = handle.getframerate()
+                channels = handle.getnchannels()
+                frames = handle.getnframes()
+                if rate <= 0 or frames <= 0:
+                    raise ValueError("empty audio")
+                result.metadata = {
+                    "sample_rate": rate,
+                    "channels": channels,
+                    "duration_seconds": round(frames / float(rate), 2),
+                }
+        else:
+            if not (data[:3] == b"ID3" or (len(data) > 1 and data[0] == 0xFF and (data[1] & 0xE0) == 0xE0)):
+                raise ValueError("not an MP3 file")
+            if data[:3] == b"ID3":
+                # ID3v2 header: ID3, version, flags, 4-byte synchsafe size.
+                size = 0
+                for byte in data[6:10]:
+                    size = (size << 7) | (byte & 0x7F)
+                tag = data[10 : 10 + min(size, 65_536)]
+                readable = re.findall(rb"[\x20-\x7e]{4,}", tag)
+                text = b" ".join(readable).decode("ascii", errors="replace")
+                if text.strip():
+                    result.metadata["id3_text"] = text[:1000]
+                    result.findings.extend(_scan(text, "metadata"))
+            result.metadata["duration_estimate_seconds"] = round(len(data) * 8 / 64_000, 2)
+        result.checks["content_read"] = "passed"
+        result.checks["executable_content"] = "none"
+        result.notes.append("Audio file opened and its header and metadata were read.")
+    except Exception as exc:  # noqa: BLE001 - an unreadable file is reported, not passed
+        result.status = "INCOMPLETE"
+        result.checks["content_read"] = "failed"
+        result.notes.append(f"Audio inspection failed ({type(exc).__name__}).")
+    return result
+
+
 def _inspect_zip(data: bytes, *, depth: int = 0) -> InspectionResult:
     """Inspect every member of a ZIP archive with the inspector for its extension."""
     result = InspectionResult(format="zip", status="COMPLETE")
@@ -450,6 +501,82 @@ def _inspect_zip(data: bytes, *, depth: int = 0) -> InspectionResult:
     return result
 
 
+def _inspect_video(data: bytes) -> InspectionResult:
+    """Inspect an MP4 container: ftyp, top-level boxes, moov and mdat."""
+    result = InspectionResult(format="mp4", status="COMPLETE")
+    known_brands = {
+        b"isom", b"iso2", b"iso5", b"iso6", b"mp41", b"mp42", b"avc1",
+        b"qt  ", b"M4V ", b"M4A ", b"dash", b"MSNV",
+    }
+    try:
+        if len(data) < 16:
+            raise ValueError("file too small")
+        # First box must be ftyp with a known brand.
+        size = int.from_bytes(data[0:4], "big")
+        box_type = data[4:8]
+        if box_type != b"ftyp":
+            raise ValueError("missing ftyp box")
+        if size == 1:
+            if len(data) < 16:
+                raise ValueError("truncated ftyp")
+            size = int.from_bytes(data[8:16], "big")
+            header = 16
+        elif size == 0:
+            raise ValueError("invalid ftyp size")
+        else:
+            header = 8
+        if size < 16 or size > len(data):
+            raise ValueError("invalid ftyp size")
+        major_brand = data[header : header + 4]
+        compatible = data[header + 8 : size]
+        brand_ok = major_brand in known_brands or any(
+            compatible[i : i + 4] in known_brands for i in range(0, len(compatible) - 3, 4)
+        )
+        if not brand_ok:
+            raise ValueError("unknown ftyp brand")
+
+        pos = 0
+        seen: set[bytes] = set()
+        while pos < len(data):
+            if pos + 8 > len(data):
+                raise ValueError("truncated box header")
+            box_size = int.from_bytes(data[pos : pos + 4], "big")
+            box_type = data[pos + 4 : pos + 8]
+            box_header = 8
+            if box_size == 1:
+                if pos + 16 > len(data):
+                    raise ValueError("truncated extended size")
+                box_size = int.from_bytes(data[pos + 8 : pos + 16], "big")
+                box_header = 16
+            elif box_size == 0:
+                box_size = len(data) - pos
+            if box_size < box_header:
+                raise ValueError("invalid box size")
+            if pos + box_size > len(data):
+                raise ValueError("box extends past end of file")
+            if box_type in (b"moov", b"mdat"):
+                seen.add(box_type)
+            if box_type == b"moov":
+                payload = data[pos + box_header : pos + box_size]
+                readable = re.findall(rb"[\x20-\x7e]{4,}", payload)
+                text = b" ".join(readable).decode("ascii", errors="replace")
+                if text.strip():
+                    result.findings.extend(_scan(text, "moov"))
+            pos += box_size
+            if pos == len(data):
+                break
+        if b"moov" not in seen or b"mdat" not in seen:
+            raise ValueError("missing required box")
+        result.checks["content_read"] = "passed"
+        result.checks["executable_content"] = "none"
+        result.notes.append("MP4 container boxes were read.")
+    except Exception as exc:  # noqa: BLE001
+        result.status = "INCOMPLETE"
+        result.checks["content_read"] = "failed"
+        result.notes.append(f"Video inspection failed ({type(exc).__name__}).")
+    return result
+
+
 def inspect_bytes(fmt: str, data: bytes) -> InspectionResult:
     """Inspect one generated file. Unknown formats return UNSUPPORTED."""
     fmt = (fmt or "").lower().lstrip(".")
@@ -467,6 +594,10 @@ def inspect_bytes(fmt: str, data: bytes) -> InspectionResult:
         return _inspect_xlsx(data)
     if fmt in IMAGE_FORMATS:
         return _inspect_image(fmt, data)
+    if fmt in AUDIO_FORMATS:
+        return _inspect_audio(fmt, data)
+    if fmt in VIDEO_FORMATS:
+        return _inspect_video(data)
     result = InspectionResult(format=fmt or "unknown", status="UNSUPPORTED")
     result.checks["content_read"] = "unsupported"
     result.notes.append(f"No security inspector exists for format {fmt!r}; the file cannot be inspected.")

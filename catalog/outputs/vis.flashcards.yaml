@@ -1,0 +1,41 @@
+id: vis.flashcards
+name: "Flashcards"
+family: visual_communication
+category: visual
+version: 1.0.0
+status: active
+purpose: "Build an interactive flashcard deck from the source material: one question per card with a grounded answer, difficulty-matched wording, and colourful card art, explored like a NotebookLM flashcard set."
+audiences: [GENERAL_PUBLIC, STUDENTS, TECHNICAL, MANAGEMENT, EXECUTIVES, RESEARCHERS, DOMAIN_EXPERTS]
+default_classification: INTERNAL
+required_inputs:
+  evidence_roles: [SOURCE]
+  min_sources: 1
+required_evidence:
+  facts_must_cite: true
+  min_supported_claim_ratio: 0.0
+workflow:
+  generator_agent: content.deliverable_generation
+  skills: [evidence.retrieval, deliverable.composition, citation.attach]
+  review_agents: [governance.evidence_review]
+  template: template.visual
+content_schema: schemas/deliverables/vis.flashcards.json
+sections:
+  - {id: cards, title: "Flashcards", required: true}
+outputs:
+  formats: [html]
+  default: html
+  renderers:
+    html: renderer.html
+verification:
+  checks: [schema, required_sections, evidence_linkage, numbers_preserved, language]
+  fail_closed: [schema, required_sections]
+security:
+  max_classification: CONFIDENTIAL
+  forbid_categories: []
+review:
+  requires_human: true
+  approver_clearance: INTERNAL
+  stages: [single]
+tests:
+  - test_active_definitions_render_all_declared_formats
+  - test_definition_vis_flashcards_content_schema

@@ -384,22 +384,45 @@ def inject_content_metadata(
             "evidence_ids": list(evidence_ids),
         }
     )
+    def_id = definition.id.strip().lower()
+    is_summary_def = def_id in {"writ.executive_brief", "writ.research_summary", "writ.executive_summary_series"}
+    is_email_def = def_id == "writ.management_memo"
+    is_post_def = def_id == "vis.social_card"
+    is_infographic_def = def_id.startswith("vis.") and not is_post_def and def_id not in {"vis.mind_map", "vis.flashcards"}
+
     layout = str((output_constraints or {}).get("infographic_layout") or "").strip().lower()
-    if layout and layout != "auto":
+    if is_infographic_def and layout and layout != "auto":
         metadata["infographic_layout"] = layout
     summary_layout = str((output_constraints or {}).get("summary_layout") or "").strip().lower()
-    if summary_layout and summary_layout != "auto":
+    if is_summary_def and summary_layout and summary_layout != "auto":
         metadata["summary_layout"] = summary_layout
     email_layout = str(
         (output_constraints or {}).get("communication_template")
         or (output_constraints or {}).get("email_layout")
         or ""
     ).strip().lower()
-    if email_layout:
+    if is_email_def and email_layout:
         metadata["communication_template"] = email_layout
     post_layout = str((output_constraints or {}).get("post_layout") or "").strip().lower()
-    if post_layout:
+    if is_post_def and post_layout:
         metadata["post_layout"] = post_layout
+    if def_id in {"aud.tts_narration", "aud.short_clip", "aud.audiobook_chapter"}:
+        metadata["audio_style"] = str(config.get("audio_style") or "summary")
+        metadata["audio_length"] = str(config.get("audio_length") or "short")
+        metadata["audio_voice"] = str(config.get("audio_voice") or "female")
+        metadata["audio_language"] = str(config.get("audio_language") or "en")
+    if def_id == "vis.flashcards":
+        metadata["flashcard_count"] = str((output_constraints or {}).get("flashcard_count") or config.get("flashcard_count") or "10")
+        metadata["flashcard_difficulty"] = str((output_constraints or {}).get("flashcard_difficulty") or config.get("flashcard_difficulty") or "medium")
+    if def_id in {"vid.explainer_video", "vid.animated_diagram", "vid.social_vertical_clip"}:
+        metadata["video_style"] = str(config.get("video_style") or "editorial")
+        metadata["video_animation"] = str(config.get("video_animation") or "calm")
+        metadata["video_length"] = str(config.get("video_length") or "short")
+        metadata["video_format"] = str(config.get("video_format") or "explainer")
+        metadata["video_focus"] = str(config.get("video_focus") or "auto")
+        metadata["video_focus_note"] = str(config.get("video_focus_note") or "")
+        metadata["video_voice"] = str(config.get("video_voice") or "female")
+        metadata["video_language"] = str(config.get("video_language") or "en")
     sg_id = str((output_constraints or {}).get("style_guide_id") or config.get("style_guide_id") or "").strip()
     sg_name = str((output_constraints or {}).get("style_guide_name") or config.get("style_guide_name") or "").strip()
     sg_cit = str((output_constraints or {}).get("citation_style") or config.get("citation_style") or "").strip()

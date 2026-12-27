@@ -189,7 +189,26 @@ def submit_transformation(client, fixture: dict[str, Any], **body: Any):
         payload["deliverable_formats"] = deliverable_formats
     for key, value in config.items():
         mapped = "detail_level" if key == "detail" else key
-        if mapped in {"audience", "tone", "language", "detail_level", "objective", "style"}:
+        if mapped in {
+            "audience",
+            "tone",
+            "language",
+            "detail_level",
+            "objective",
+            "style",
+            "audio_style",
+            "audio_length",
+            "audio_voice",
+            "audio_language",
+            "video_style",
+            "video_animation",
+            "video_length",
+            "video_format",
+            "video_focus",
+            "video_focus_note",
+            "video_voice",
+            "video_language",
+        }:
             payload[mapped] = value
     return client.post("/api/v1/transformations", json=payload)
 

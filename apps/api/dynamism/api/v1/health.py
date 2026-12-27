@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import os
 import shutil
+import threading
+import time
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request, Response
@@ -17,6 +20,24 @@ from ...worker import worker_health
 
 router = APIRouter(tags=["health"])
 
+_HEALTH_LOCK = threading.Lock()
+_STORAGE_USAGE_CACHE: dict[str, Any] = {"at": 0.0, "root": "", "usage": 0}
+_MODEL_HEALTH_CACHE: dict[tuple[str, float], tuple[float, dict[str, object]]] = {}
+
+
+def _cached_usage_bytes(store) -> int:
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return store.usage_bytes()
+    now = time.monotonic()
+    root = str(store.root)
+    with _HEALTH_LOCK:
+        if _STORAGE_USAGE_CACHE["root"] == root and (now - _STORAGE_USAGE_CACHE["at"]) < 30.0:
+            return int(_STORAGE_USAGE_CACHE["usage"])
+    usage = store.usage_bytes()
+    with _HEALTH_LOCK:
+        _STORAGE_USAGE_CACHE.update({"at": now, "root": root, "usage": usage})
+    return usage
+
 
 def _storage_health() -> dict[str, object]:
     store = get_store()
@@ -24,7 +45,7 @@ def _storage_health() -> dict[str, object]:
         probe = store.staging_root / ".health"
         probe.write_text("ok", encoding="utf-8")
         probe.unlink(missing_ok=True)
-        usage = store.usage_bytes()
+        usage = _cached_usage_bytes(store)
         free = shutil.disk_usage(store.root).free
         status = "ok" if free > 512 * 1024 * 1024 else "degraded"
         return {
@@ -46,10 +67,25 @@ def _database_health(session: Session) -> dict[str, object]:
     return {"status": "ok", "detail": "SQLite is reachable.", **info}
 
 
-def _model_health() -> dict[str, object]:
+def _model_health(*, fresh: bool = False) -> dict[str, object]:
     settings = get_settings()
+    key = (settings.gateway_url, settings.gateway_timeout_seconds)
+    use_cache = not fresh and not os.environ.get("PYTEST_CURRENT_TEST")
+    now = time.monotonic()
+    if use_cache:
+        with _HEALTH_LOCK:
+            cached = _MODEL_HEALTH_CACHE.get(key)
+            if cached is not None:
+                ts, payload = cached
+                ttl = 10.0 if payload.get("status") == "ok" else 1.5
+                if (now - ts) < ttl:
+                    return dict(payload)
     status = ModelGatewayClient(settings).status()
-    return {"status": status.status, "detail": status.detail, "models": list(status.models)}
+    payload: dict[str, object] = {"status": status.status, "detail": status.detail, "models": list(status.models)}
+    if use_cache:
+        with _HEALTH_LOCK:
+            _MODEL_HEALTH_CACHE[key] = (time.monotonic(), payload)
+    return dict(payload)
 
 
 @router.get("/health/live")

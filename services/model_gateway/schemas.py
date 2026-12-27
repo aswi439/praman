@@ -174,6 +174,29 @@ def validate_against_schema(payload: Any, schema: dict[str, Any], *, path: str =
             validate_against_schema(item, schema["items"], path=f"{path}[{index}]")
 
 
+def drop_undeclared_fields(payload: Any, schema: dict[str, Any]) -> Any:
+    """Return ``payload`` with object fields the schema forbids removed.
+
+    Small local models often add an extra top-level field that the schema does not
+    declare (for example a ``references`` list). Dropping those fields keeps every
+    declared value and lets the strict validator decide on the rest.
+    """
+    if not isinstance(schema, dict):
+        return payload
+    if isinstance(payload, dict):
+        properties = schema.get("properties") or {}
+        cleaned: dict[str, Any] = {}
+        for key, value in payload.items():
+            if key in properties:
+                cleaned[key] = drop_undeclared_fields(value, properties[key])
+            elif schema.get("additionalProperties") is not False:
+                cleaned[key] = value
+        return cleaned
+    if isinstance(payload, list) and isinstance(schema.get("items"), dict):
+        return [drop_undeclared_fields(item, schema["items"]) for item in payload]
+    return payload
+
+
 def _matches_type(value: Any, expected: str) -> bool:
     check = _PY_CONTAINER_CHECKS.get(expected)
     if check is None:

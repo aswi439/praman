@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -27,11 +28,12 @@ from .hardware import snapshot
 from .metrics import RequestLog
 from .registry import ModelEntry, Registry
 from .scheduler import Cancelled, DeadlineExceeded, QueueFull, Scheduler
-from .schemas import InferRequest, SchemaError, validate_against_schema
+from .schemas import InferRequest, SchemaError, drop_undeclared_fields, validate_against_schema
 
 DEFAULT_DEADLINES_MS = {"interactive": 90_000, "normal": 180_000, "batch": 600_000}
 IDEMPOTENCY_SECONDS = 60.0
-HEALTH_CACHE_SECONDS = 10.0
+HEALTH_CACHE_SECONDS = 60.0
+TRANSIENT_HEALTH_GRACE_SECONDS = 300.0
 CONTEXT_MARGIN = 0.75
 OLLAMA_CONTEXT_BUCKETS = (8192, 12288, 16384, 24576, 32768)
 
@@ -111,9 +113,20 @@ class Router:
             queue_depth=queue_depth or int(registry.limit("queue_depth", 16)),
         )
         self._health: dict[str, tuple[float, dict[str, Any]]] = {}
+        self._last_ok_health: dict[str, tuple[float, dict[str, Any]]] = {}
+        self._health_locks: dict[str, threading.Lock] = {}
+        self._health_meta_lock = threading.Lock()
         self._cache: dict[str, tuple[float, dict[str, Any]]] = {}
         self._busy: dict[str, int] = {}
         self._loaded_cache: dict[str, tuple[float, list[str]]] = {}
+
+    def _runtime_lock(self, runtime: str) -> threading.Lock:
+        with self._health_meta_lock:
+            lock = self._health_locks.get(runtime)
+            if lock is None:
+                lock = threading.Lock()
+                self._health_locks[runtime] = lock
+            return lock
 
     # -- discovery ---------------------------------------------------------------
     def runtime_health(self, runtime: str, *, force: bool = False) -> dict[str, Any]:
@@ -122,14 +135,31 @@ class Router:
             return {"status": "unavailable", "detail": f"No adapter for runtime {runtime!r}.", "installed": []}
         now = time.monotonic()
         cached = self._health.get(runtime)
-        if cached and not force and now - cached[0] < HEALTH_CACHE_SECONDS:
+        cache_ttl = HEALTH_CACHE_SECONDS if (cached and cached[1].get("status") == "ok") else 2.0
+        if cached and not force and now - cached[0] < cache_ttl:
             return cached[1]
-        try:
-            value = adapter.health()
-        except Exception as exc:  # noqa: BLE001 - a broken adapter must not crash the router
-            value = {"status": "degraded", "detail": f"Health probe failed: {type(exc).__name__}.", "installed": []}
-        self._health[runtime] = (now, value)
-        return value
+        with self._runtime_lock(runtime):
+            now = time.monotonic()
+            cached = self._health.get(runtime)
+            cache_ttl = HEALTH_CACHE_SECONDS if (cached and cached[1].get("status") == "ok") else 2.0
+            if cached and not force and now - cached[0] < cache_ttl:
+                return cached[1]
+            try:
+                value = adapter.health()
+            except Exception as exc:  # noqa: BLE001 - a broken adapter must not crash the router
+                value = {"status": "degraded", "detail": f"Health probe failed: {type(exc).__name__}.", "installed": []}
+            if value.get("status") == "ok":
+                self._last_ok_health[runtime] = (now, value)
+                self._health[runtime] = (now, value)
+                return value
+            detail_text = str(value.get("detail") or "")
+            is_hard_disconnect = "ConnectError" in detail_text
+            last_ok = self._last_ok_health.get(runtime)
+            if not force and not is_hard_disconnect and last_ok and (now - last_ok[0]) < TRANSIENT_HEALTH_GRACE_SECONDS:
+                self._health[runtime] = (now, last_ok[1])
+                return last_ok[1]
+            self._health[runtime] = (now, value)
+            return value
 
     def model_state(self, entry: ModelEntry, health: dict[str, Any] | None = None) -> str:
         if not entry.enabled:
@@ -437,6 +467,7 @@ class Router:
             schema = request.response_format.schema_
             if not schema:
                 return parsed
+            parsed = drop_undeclared_fields(parsed, schema)
             try:
                 validate_against_schema(parsed, schema)
             except SchemaError as exc:
@@ -450,6 +481,7 @@ class Router:
             try:
                 candidate_parsed = json.loads(repaired["content"])
                 if request.response_format.schema_:
+                    candidate_parsed = drop_undeclared_fields(candidate_parsed, request.response_format.schema_)
                     validate_against_schema(candidate_parsed, request.response_format.schema_)
                 return candidate_parsed
             except (ValueError, SchemaError):

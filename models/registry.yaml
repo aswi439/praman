@@ -14,7 +14,7 @@ runtime:
     - ollama
     - transformers
     - paddleocr
-  probe_timeout_seconds: 2.0
+  probe_timeout_seconds: 8.0
 limits:
   max_concurrent: 1
   queue_depth: 16
